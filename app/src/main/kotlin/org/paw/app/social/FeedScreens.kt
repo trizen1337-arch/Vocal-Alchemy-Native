@@ -108,7 +108,7 @@ fun FeedScreen(session: SocialSession) {
     val tab = session.feedSection
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Push("Judge now", { session.open(Route.Judge) }, look = Look.Fame, icon = Glyph.Gem, height = 40.dp)
+            Push("Judge now", { session.open(Route.Judge) }, look = Look.Fame, icon = Glyph.Gem, height = 32.dp)
             Spacer(Modifier.weight(1f))
             IconButton(Glyph.Bell, "Activity", { session.open(Route.Activity) }, badge = session.unreadActivity, icon = 24.dp)
             IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, badge = session.unreadChats, icon = 23.dp)

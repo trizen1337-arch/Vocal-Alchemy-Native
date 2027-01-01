@@ -148,7 +148,7 @@ export function bars(peaks, seed, n) {
   if (!shapes.has(key)) { const r = rand(hash(seed || '')); shapes.set(key, Array.from({ length: n }, (_, i) => Math.min(1, Math.max(0.1, 0.3 + 0.7 * r() * r() + 0.12 * Math.sin(i * 0.7))))); }
   return shapes.get(key);
 }
-const toBg = (hex, by) => 'rgb(' + [0, 2, 4].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - by) + [9, 12, 21][i / 2] * by)).join(',') + ')';
+const toBg = (hex, by) => 'rgb(' + [0, 2, 4].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - by) + [12, 16, 27][i / 2] * by)).join(',') + ')';
 /** A song's picture. One without gets a record drawn from its own sound, so no two look the same. */
 export function Cover({ path, seed = '', peaks, className, style, children, onClick, label: name, big }) {
   let art;
@@ -157,7 +157,7 @@ export function Cover({ path, seed = '', peaks, className, style, children, onCl
     const [a, b] = colorsOf(seed);
     const n = big ? 72 : 36;
     const d = bars(peaks, seed, n).map((v, i) => { const t = (i / n) * 2 * Math.PI - Math.PI / 2, f = 22.5, to = f + 2 + 17 * v, c = Math.cos(t), s = Math.sin(t); return `M${(50 + c * f).toFixed(1)} ${(50 + s * f).toFixed(1)}L${(50 + c * to).toFixed(1)} ${(50 + s * to).toFixed(1)}`; }).join('');
-    art = html`<span class="record" style=${`background:linear-gradient(135deg,${toBg(a, 0.12)},${toBg(b, 0.3)})`}><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d=${d} stroke="#fff" stroke-opacity=".86" stroke-width=${((2 * Math.PI * 20) / n) * 0.52} stroke-linecap="round"/><circle cx="50" cy="50" r="20" fill="#090C15" fill-opacity=".42"/><circle cx="50" cy="50" r="2.2" fill="#fff" fill-opacity=".86"/></svg></span>`;
+    art = html`<span class="record" style=${`background:linear-gradient(135deg,${toBg(a, 0.12)},${toBg(b, 0.3)})`}><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d=${d} stroke="#fff" stroke-opacity=".86" stroke-width=${((2 * Math.PI * 20) / n) * 0.52} stroke-linecap="round"/><circle cx="50" cy="50" r="20" fill="#0C101B" fill-opacity=".42"/><circle cx="50" cy="50" r="2.2" fill="#fff" fill-opacity=".86"/></svg></span>`;
   }
   const T = onClick ? 'button' : 'span';
   return html`<${T} type=${onClick ? 'button' : undefined} class=${cx('cover', className)} style=${style} onClick=${onClick} aria-label=${name}>${art}${children}</${T}>`;
@@ -331,7 +331,7 @@ export async function cutPicture(b, x, y, w, h, [W, H]) {
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
-  g.fillStyle = '#090C15'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0C101B'; g.fillRect(0, 0, W, H);
   g.drawImage(b, x, y, w, h, 0, 0, W, H);
   return shrink(c);
 }
@@ -345,7 +345,7 @@ export async function shrink(c) {
 export function paintCrop(g, from, state, sourceSize, frameSize, outW, outH) {
   const view = cropView(state, sourceSize, frameSize), m = matrixFor(view, sourceSize, outW);
   g.save();
-  g.fillStyle = '#090C15'; g.fillRect(0, 0, outW, outH);
+  g.fillStyle = '#0C101B'; g.fillRect(0, 0, outW, outH);
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
   g.drawImage(from, 0, 0);

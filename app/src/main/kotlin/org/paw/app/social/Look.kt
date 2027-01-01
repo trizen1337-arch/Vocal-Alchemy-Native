@@ -97,7 +97,7 @@ object Type {
 }
 
 /** What is won, featured or ranked. */
-val Gold = Brush.horizontalGradient(listOf(Color(0xFFF6D88C), Color(0xFFEDBB5F), Color(0xFFDDA13E)))
+val Gold = Brush.horizontalGradient(listOf(Color(0xFFF6D88C), Colors.warn, Color(0xFFDDA13E)))
 val PillShape = RoundedCornerShape(50)
 /** The bands over a card: working together, against each other, or a picture. */
 val FeatColor = Color(0xFF3FC48F)
@@ -229,11 +229,11 @@ fun Tabs(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier
             Column(
                 (if (scrolls) Modifier.onGloballyPositioned { if (starts[i] == null) starts[i] = it.positionInParent().x } else Modifier.weight(1f)).clickable { onSelect(i) }, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.height(43.dp).padding(horizontal = if (scrolls) 13.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.height(42.dp).padding(horizontal = if (scrolls) 10.dp else 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, style = Type.title.copy(color = if (on) Colors.text else Colors.dim, fontSize = 14.5.sp), maxLines = 1)
                     if (i in dots) { Spacer(Modifier.width(5.dp)); Box(Modifier.size(7.dp).clip(CircleShape).background(Colors.red)) }
                 }
-                Box(Modifier.height(3.dp).width(if (on) 34.dp else 0.dp).clip(PillShape).background(color))
+                Box(Modifier.height(2.dp).width(if (on) 26.dp else 0.dp).clip(PillShape).background(color))
             }
         }
     }

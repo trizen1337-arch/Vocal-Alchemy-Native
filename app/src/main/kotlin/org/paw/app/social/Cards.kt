@@ -2,9 +2,12 @@ package org.paw.app.social
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -134,7 +137,9 @@ fun emoji(kind: String): String = REACTIONS.firstOrNull { it.first == kind }?.se
 fun SongCard(track: Track, session: SocialSession, from: List<Track> = listOf(track), whole: Boolean = false) {
     val t = session.now(track)
     val openIt = { if (!whole) session.open(Route.TrackPage(t.id)) }
-    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
+    // The picture's own colour stands around it and fades into what is said below.
+    val tone = LocalPictures.current?.tones?.get(t.cover ?: "") ?: if (t.isPhoto) Colors.panel else lerp(coverColors(t.id).first, coverColors(t.id).second, 0.5f)
+    Column(Modifier.fillMaxWidth().background(Colors.panel).background(Brush.verticalGradient(0f to Color.Transparent, 0.16f to tone.copy(alpha = 0.1f), 0.62f to tone.copy(alpha = 0.34f), 1f to Color.Transparent))) {
         Band(if (t.isPhoto) PhotoColor else if (t.together) FeatColor else null, if (t.isPhoto) "Photo" else if (t.together) "Collab" else null) {
             if (!t.together) Face(t.artist, 44.dp) { session.open(Route.ProfilePage(t.artist.handle)) }
             else Box(Modifier.clickable { session.peopleOf(t) }) { Faces(t.people, 42.dp) }
@@ -159,38 +164,42 @@ fun SongCard(track: Track, session: SocialSession, from: List<Track> = listOf(tr
 private fun PhotoArt(t: Track, modifier: Modifier) {
     // Its own shape, between a wide picture and a poster, as soon as it is known.
     val shape = LocalPictures.current?.shapes?.get(t.cover ?: "") ?: 1f
-    Picture(t.cover, modifier.fillMaxWidth().aspectRatio(shape.coerceIn(0.8f, 1.8f)).background(Colors.well))
+    Picture(t.cover, Modifier.padding(horizontal = 12.dp).fillMaxWidth().aspectRatio(shape.coerceIn(0.8f, 1.8f)).clip(ArtShape).border(1.dp, ArtEdge, ArtShape).then(modifier).background(Colors.well))
 }
+
+private val ArtShape = RoundedCornerShape(20.dp)
+private val ArtEdge = Color.White.copy(alpha = 0.12f)
 
 @Composable
 private fun SongArt(t: Track, session: SocialSession, from: List<Track>) {
     val player = session.player
     val here = player.current == t.id
     val on = here && player.playing
-    Row(Modifier.fillMaxWidth().background(Colors.well).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(t.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (t.explicit) { Spacer(Modifier.width(7.dp)); Explicit() }
-        Spacer(Modifier.weight(0.001f))
-        Spacer(Modifier.width(10.dp))
-        Text(if (here && player.positionMs > 0) "${clock(player.positionMs)} / ${clock(t.durationMs)}" else clock(t.durationMs), style = Type.tiny.copy(fontFeatureSettings = "tnum"))
-    }
-    Cover(t.cover, t.id, Modifier.fillMaxWidth().aspectRatio(1f).clickable { session.play(t, from) }, corner = 0.dp, peaks = t.peaks, art = swaying(session, t.id, on)) {
-        Scrim(0.6f)
+    Cover(t.cover, t.id, Modifier.padding(horizontal = 12.dp).fillMaxWidth().aspectRatio(1f).clip(ArtShape).clickable { session.play(t, from) }, corner = 20.dp, peaks = t.peaks, art = swaying(session, t.id, on)) {
+        Box(Modifier.matchParentSize().border(1.dp, ArtEdge, ArtShape))
         if (t.rank != null) {
-            Row(Modifier.align(Alignment.TopStart).padding(12.dp).clip(PillShape).background(Color.Black.copy(alpha = 0.55f)).clickable { session.open(Route.Charts()) }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Glyph.Chart, Colors.warn, 14.dp)
+            Row(Modifier.align(Alignment.TopStart).padding(10.dp).clip(PillShape).background(Color.Black.copy(alpha = 0.42f)).border(1.dp, ArtEdge, PillShape).clickable { session.open(Route.Charts()) }.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.Chart, Colors.warn, 12.dp)
                 Text(" #${t.rank}", style = Type.tiny.copy(color = Color.White, fontWeight = FontWeight.Bold))
             }
         }
-        Column(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (t.featured) FameTag("Featured", Glyph.Award)
             playMark(t.plays)?.let {
                 Text("%,d plays".format(it), style = Type.tiny.copy(color = Colors.ink, fontWeight = FontWeight.Bold), modifier = Modifier.clip(PillShape).background(Color(0xFFE4E8F4)).padding(horizontal = 10.dp, vertical = 5.dp))
             }
         }
-        if (t.audio != null) PlayDisc(on || (here && player.loading), 72.dp, back = Color.Black.copy(alpha = if (on) 0.18f else 0.42f), tint = Color.White.copy(alpha = if (on) 0.6f else 1f))
-        Waveform(t.peaks, t.id, if (here) player.progress else 0f, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp).height(34.dp), onSeek = if (here) ({ f -> player.seekTo((f * player.durationMs).toLong()) }) else null)
+        if (t.audio != null) PlayRing(t.peaks, if (here) player.progress else 0f, on, here && player.loading)
     }
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.title, style = Type.h2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (t.explicit) { Spacer(Modifier.width(7.dp)); Explicit() }
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(if (here && player.positionMs > 0) "${clock(player.positionMs)} / ${clock(t.durationMs)}" else clock(t.durationMs), style = Type.tiny.copy(fontFeatureSettings = "tnum"))
+    }
+    Scrubber(if (here) player.progress else 0f, Modifier.fillMaxWidth().padding(horizontal = 14.dp), onSeek = if (here) ({ f -> player.seekTo((f * player.durationMs).toLong()) }) else null)
 }
 
 /** The mark of rough words. */
@@ -200,12 +209,30 @@ fun Explicit() = Text("E", style = Type.tiny.copy(color = Colors.ink, fontWeight
 @Composable
 private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
     val mine = session.isMe(t.artist)
+    val thrown = remember(t.id) { Thrown() }
+    val view = LocalView.current
+    var picking by remember(t.id) { mutableStateOf(false) }
+    val pick: (String) -> Unit = { kind ->
+        // Taking one back is quiet, and so is a visitor's, who is asked to sign in.
+        if (session.signedIn && kind !in t.yourReactions) thrown.give(kind)
+        picking = false
+        session.react(t, kind)
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LikeButton(t.youLiked) { session.like(t) }
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, top = if (t.isPhoto) 8.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(contentAlignment = Alignment.Center) {
+                LikeButton(t.youLiked, springing(if (thrown.kind == "like") thrown.turn else 0), onLong = if (mine) null else ({ picking = true })) { if (session.signedIn && !t.youLiked) thrown.give("like"); session.like(t) }
+                Answers(thrown, { it == "like" }, view)
+                if (picking) ReactionPicker(t.yourReactions, pick) { picking = false }
+            }
             Text(compact(t.likes), style = Type.title, modifier = Modifier.clip(PillShape).clickable { session.open(Route.Likers(t.id)) }.padding(horizontal = 9.dp, vertical = 10.dp))
             // What people threw at it so far.
-            for ((kind, n) in t.reactions.entries.sortedByDescending { it.value }.take(3)) Text("${emoji(kind)} $n", style = Type.small.copy(color = Colors.text), modifier = Modifier.padding(end = 10.dp))
+            for ((kind, n) in t.reactions.entries.sortedByDescending { it.value }.take(3)) Text("${emoji(kind)} $n", style = Type.small.copy(color = if (kind in t.yourReactions) Colors.accent else Colors.text), modifier = Modifier.padding(end = 10.dp))
+            // The same as holding the like down, for everyone who can't or doesn't know to.
+            if (!mine) Box(contentAlignment = Alignment.Center) {
+                IconButton(Glyph.React, "React", { picking = true }, springing(if (thrown.kind != "like") thrown.turn else 0), tint = if (t.yourReactions.isEmpty()) Colors.dim else Colors.accent, icon = 21.dp)
+                Answers(thrown, { it != "like" }, view)
+            }
             Spacer(Modifier.weight(1f))
             if (!whole && t.collabId != null) TextAction("Collaborate", { session.open(Route.CollabPage(t.collabId)) })
             MoreMenu(session.trackMenu(t), Glyph.Dots, Colors.dim)
@@ -232,15 +259,6 @@ private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
                 }
             }
         }
-        if (!mine) Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((kind, label) in REACTIONS) {
-                val on = kind in t.yourReactions
-                Text(
-                    label, style = Type.small.copy(color = if (on) Colors.ink else Colors.text, fontWeight = FontWeight.SemiBold), maxLines = 1,
-                    modifier = Modifier.clip(PillShape).background(if (on) Colors.accent else Colors.raised).clickable { session.react(t, kind) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             FootAction(Glyph.Comment, if (t.comments > 0) compact(t.comments) else "Comment") { if (!whole) session.open(Route.TrackPage(t.id)) }
             FootAction(Glyph.Share, "Share") { session.share(t) }
@@ -257,9 +275,9 @@ private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
 }
 
 @Composable
-fun LikeButton(on: Boolean, size: Dp = 40.dp, onClick: () -> Unit) {
+fun LikeButton(on: Boolean, modifier: Modifier = Modifier, size: Dp = 40.dp, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (on) Colors.accent else Colors.up).clickable(onClick = onClick).semantics { contentDescription = if (on) "Liked" else "Like" },
+        modifier.size(size).clip(CircleShape).background(if (on) Colors.accent else Colors.up).combinedClickable(onLongClickLabel = "Choose a reaction", onLongClick = onLong, onClick = onClick).semantics { contentDescription = if (on) "Liked" else "Like" },
         contentAlignment = Alignment.Center,
     ) { Icon(if (on) Glyph.LikeFilled else Glyph.Like, if (on) Colors.ink else Colors.text, size * 0.5f) }
 }

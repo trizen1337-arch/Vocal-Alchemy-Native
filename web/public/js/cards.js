@@ -4,7 +4,8 @@ import { html, useState, useEffect, useRef } from './vendor/preact.js';
 import { moveWith } from './beat.js';
 import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, kindName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
 import { player, playVerse } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Face, Faces, Emblem, Name, Tag, FameTag, Cover, colorsOf, PlayDisc, Words, MoreMenu, Bar } from './look.js';
+import { PlayRing, Scrubber, Answer, useReactions } from './pulse.js';
 import { trackMenu, share, shareInChat, addToPlaylist, pushToHot, peopleOf } from './actions.js';
 
 export const FEAT = '#3FC48F', BATTLE = '#F0474E', PHOTO = '#FF9A4D', SKY = '#45A6F5', PINK = '#EE6BB0', LILAC = '#9E8CFF', CYPHER = '#FF8A5B';
@@ -23,6 +24,7 @@ export function SongCard({ track, from, whole }) {
   const who = () => (many ? peopleOf(t) : session.open(`/u/${t.artist.handle}`));
   const openIt = () => !whole && session.open(`/track/${t.id}`);
   return html`<article class="card song">
+    <span class="tone" aria-hidden="true">${t.cover ? html`<img src=${t.cover} alt="" loading="lazy" decoding="async"/>` : html`<i style=${`background:linear-gradient(135deg,${colorsOf(t.id).map((c) => `#${c}`).join(',')})`}/>`}</span>
     <${Band} color=${photo ? PHOTO : many ? FEAT : null} name=${photo ? 'Photo' : many ? 'Collab' : null}>
       <button type="button" class="who" onClick=${who}>${many ? html`<${Faces} people=${peopleOn(t)} size=${42}/>` : html`<${Face} person=${t.artist} size=${44}/>`}
         <span class="grow">${many ? html`<span class="title cut">${[...peopleOn(t).map(label), ...(t.guests || [])].join(' · ')}</span>` : html`<${Name} person=${t.artist}/><span class="tiny" style=${t.artist.rookie ? 'color:var(--green)' : ''}>${t.artist.rookie ? 'New here' : `@${t.artist.handle}`}</span>`}</span></button>
@@ -38,24 +40,25 @@ function SongArt({ t, from }) {
   // The picture moves with the beat while it plays.
   useEffect(() => (on ? moveWith(art.current?.querySelector('.cover'), t) : undefined), [on, t.id, t.cover]);
   const mark = PLAY_MARKS.find((n) => (t.plays || 0) >= n);
-  return html`<div class="songbar"><span class="title cut">${t.title}</span>${t.explicit && html`<${Explicit}/>`}<span class="tiny num">${here && player.positionMs > 0 ? `${clock(player.positionMs)} / ${clock(t.durationMs)}` : clock(t.durationMs)}</span></div>
-    <div class="art" ref=${art}><${Cover} big path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${on ? `Pause ${t.title}` : `Play ${t.title}`} onClick=${() => player.song(t, from)}>
-      <span class="scrim"/>${t.audio && html`<${PlayDisc} playing=${on || (here && player.loading)} size=${72}/>`}<//>
-      ${t.rank != null && html`<a class="rankpill" href="/charts/songs"><${Icon} g="Chart" size=${14} color="var(--warn)"/>#${t.rank}</a>`}
-      <span class="corner">${t.featured && html`<${FameTag} text="Featured" icon="Award"/>`}${mark && html`<b class="plays">${grouped(mark)} plays</b>`}</span>
-      <${Waveform} peaks=${t.peaks} seed=${t.id} played=${here ? player.progress : 0} onSeek=${here ? (f) => player.seek(f * player.durationMs) : null}/></div>`;
+  return html`<div class="art" ref=${art}><${Cover} big path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${on ? `Pause ${t.title}` : `Play ${t.title}`} onClick=${() => player.song(t, from)}>
+      ${t.audio && html`<${PlayRing} peaks=${t.peaks} played=${here ? player.progress : 0} playing=${on} busy=${here && player.loading}/>`}<//>
+      ${t.rank != null && html`<a class="rankpill" href="/charts/songs"><${Icon} g="Chart" size=${12} color="var(--warn)"/>#${t.rank}</a>`}
+      <span class="corner">${t.featured && html`<${FameTag} text="Featured" icon="Award"/>`}${mark && html`<b class="plays">${grouped(mark)} plays</b>`}</span></div>
+    <div class="songbar"><h2 class="cut">${t.title}</h2>${t.explicit && html`<${Explicit}/>`}<span class="tiny num">${here && player.positionMs > 0 ? `${clock(player.positionMs)} / ${clock(t.durationMs)}` : clock(t.durationMs)}</span></div>
+    <${Scrubber} played=${here ? player.progress : 0} lengthMs=${t.durationMs} onSeek=${here ? (f) => player.seek(f * player.durationMs) : null}/>`;
 }
 function SongFoot({ t, whole }) {
-  const mine = session.isMe(t.artist);
+  const mine = session.isMe(t.artist), yours = t.yourReactions || [];
+  const r = useReactions({ yours, all: REACTIONS, signedIn: session.signedIn, give: (k) => session.react(t, k) });
+  const like = () => { if (session.signedIn && !t.youLiked) r.throwIt('like'); session.like(t); };
   const thrown = Object.entries(t.reactions || {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const facts = [t.liveAt ? ago(t.liveAt) : null, isPhoto(t) ? null : count(t.plays || 0, 'play'), [...(t.sound || []), ...(t.writing || [])].map(kindName).join(', ') || (t.genre ? genreName(t.genre) : null), t.battleOnly ? 'Battle verse' : null].filter(Boolean).join('\u00a0 ·\u00a0 ');
   return html`<div class="foot">
-    <div class="likes"><button type="button" class=${cx('like', t.youLiked && 'on')} aria-pressed=${!!t.youLiked} aria-label=${t.youLiked ? 'Liked' : 'Like'} onClick=${() => session.like(t)}><${Icon} g=${t.youLiked ? 'LikeFilled' : 'Like'} size=${20}/></button>
+    <div class="likes"><span class="reactor"><button type="button" class=${cx('like', t.youLiked && 'on', r.thrown.kind === 'like' && `sprung s${r.thrown.turn % 2}`)} aria-pressed=${!!t.youLiked} aria-label=${t.youLiked ? 'Liked' : 'Like'} ...${mine ? {} : r.hold} onClick=${like}><${Icon} g=${t.youLiked ? 'LikeFilled' : 'Like'} size=${20}/></button>${r.thrown.kind === 'like' && html`<${Answer} ...${r.thrown}/>`}${r.picker('like')}</span>
       <button type="button" class="title likers" aria-label=${count(t.likes || 0, 'like')} onClick=${() => session.open(`/likes/${t.id}`)}>${compact(t.likes || 0)}</button>
-      ${thrown.map(([k, n]) => html`<span class="small bright" key=${k}>${emoji(k)} ${n}</span>`)}<span class="grow"/>${!whole && t.collabId && html`<${TextAction} text="Collaborate" onClick=${() => session.open(`/collab/${t.collabId}`)}/>`}<${MoreMenu} items=${trackMenu(t)} g="Dots" color="var(--dim)"/></div>
+      ${thrown.map(([k, n]) => html`<span class=${cx('small bright', yours.includes(k) && 'mine')} key=${k}>${emoji(k)} ${n}</span>`)}${!mine && r.button}<span class="grow"/>${!whole && t.collabId && html`<${TextAction} text="Collaborate" onClick=${() => session.open(`/collab/${t.collabId}`)}/>`}<${MoreMenu} items=${trackMenu(t)} g="Dots" color="var(--dim)"/></div>
     <div class="about"><p class="small">${facts}</p>${t.description && html`<${Words} text=${t.description} lines=${whole ? 0 : 2}/>`}
       ${(t.beat || t.beatCredit) && html`<button type="button" class="beatpill" disabled=${!t.beat} onClick=${() => t.beat && session.open(`/beat/${t.beat.id}`)}><${Icon} g="Beat" size=${15} color="var(--on)"/><span class="cut">${t.beat ? t.beat.title + (t.beat.by ? ` by ${label(t.beat.by)}` : '') : `Beat: ${t.beatCredit}`}</span></button>`}</div>
-    ${!mine && html`<div class="reacts">${REACTIONS.map(([k, name]) => { const on = (t.yourReactions || []).includes(k); return html`<button type="button" key=${k} aria-pressed=${on} class=${on ? 'on' : ''} onClick=${() => session.react(t, k)}>${name}</button>`; })}</div>`}
     <div class="footbar"><${FootAction} g="Comment" text=${t.comments > 0 ? compact(t.comments) : 'Comment'} onClick=${() => !whole && session.open(`/track/${t.id}`)}/><${FootAction} g="Share" text="Share" onClick=${() => share(t)}/><span class="grow"/>
       ${!mine && session.signedIn && !isPhoto(t) && !t.battleOnly && html`<${IconButton} g="Rocket" label="Send it to Hot" onClick=${() => pushToHot(t)}/>`}${!isPhoto(t) && html`<${IconButton} g="AddToList" label="Add to a playlist" onClick=${() => addToPlaylist(t)}/>`}</div>
     ${mine && !isPhoto(t) && !t.battleOnly && html`<div class="yours"><${IconButton} g="Chart" label="Numbers" size=${46} back="var(--up)" color="var(--warn)" onClick=${() => session.open(`/numbers/${t.id}`)}/><${Push} text="Get feedback" look="quiet" className="grow h46" onClick=${() => session.open(`/get-feedback/${t.id}`)}/><${Push} text="Send to Hot" look="fame" icon="Fire" className="grow h46" onClick=${() => pushToHot(t)}/></div>`}</div>`;

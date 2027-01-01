@@ -24,27 +24,28 @@ val COMPACT_WIDTH = 640.dp
 /** Landscape on a phone is short, not narrow: rows collapse to one. */
 val SHORT_HEIGHT = 520.dp
 
+/** The one place for the app's colours: violet for what you do, gold for what is won. The website's are the same (web/public/app.css), and a test holds them together. */
 object Colors {
     /** Where the song lies. */
-    val bg = Color(0xFF090C15)
+    val bg = Color(0xFF0C101B)
     /** What is cut into a card: grooves, wells, empty meters. */
-    val well = Color(0xFF0C1120)
-    val panel = Color(0xFF101626)
+    val well = Color(0xFF101524)
+    val panel = Color(0xFF151B2D)
     /** Cards on a panel. */
-    val raised = Color(0xFF19213A)
+    val raised = Color(0xFF1E2640)
     /** Controls on a card. */
-    val up = Color(0xFF263052)
-    val line = Color(0xFF222B45)
-    val text = Color(0xFFE9EDF8)
-    val dim = Color(0xFF939DB9)
+    val up = Color(0xFF2A3457)
+    val line = Color(0xFF262F4B)
+    val text = Color(0xFFF1F0FA)
+    val dim = Color(0xFF9AA3BF)
     /** On anything bright. */
     val ink = Color(0xFF0B1020)
-    val accent = Color(0xFFA496FF)
+    val accent = Color(0xFFA694FA)
     /** Switched on. */
     val on = Color(0xFF55D4E6)
     val red = Color(0xFFF0474E)
     val green = Color(0xFF5DBB74)
-    val warn = Color(0xFFEDBB5F)
+    val warn = Color(0xFFE9BB68)
 
     /** Waveforms where no track lends its colour: takes and the song list. */
     val clip = Color(0xFF19213A)

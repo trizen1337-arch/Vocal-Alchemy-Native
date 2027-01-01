@@ -62,21 +62,21 @@ export function noticeTarget(n) {
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {
   if (k.startsWith('battle') || k === 'called_out') return ['Battle', BATTLE];
-  if (k.startsWith('collab') || k.startsWith('shared') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#EDBB5F'] : ['Handshake', FEAT];
+  if (k.startsWith('collab') || k.startsWith('shared') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#E9BB68'] : ['Handshake', FEAT];
   if (k.startsWith('crew')) return ['Group', HIRING];
   if (k.startsWith('cypher')) return ['Mic', CYPHER];
   if (k.startsWith('beat') && k !== 'beatday_won') return ['Beat', '#55D4E6'];
-  if (k.endsWith('_won') || k === 'milestone' || k === 'featured') return ['Trophy', '#EDBB5F'];
-  if (['judged', 'helpful', 'review'].includes(k)) return ['Gem', '#EDBB5F'];
-  if (k === 'like' || k === 'comment_like') return ['LikeFilled', '#A496FF'];
+  if (k.endsWith('_won') || k === 'milestone' || k === 'featured') return ['Trophy', '#E9BB68'];
+  if (['judged', 'helpful', 'review'].includes(k)) return ['Gem', '#E9BB68'];
+  if (k === 'like' || k === 'comment_like') return ['LikeFilled', '#A694FA'];
   if (k === 'react') return ['Fire', FIRE];
   if (['comment', 'reply', 'mention'].includes(k)) return ['Comment', SKY];
   if (k === 'sentup') return ['Rocket', FIRE];
-  if (k.startsWith('teamreview')) return ['Shield', '#EDBB5F'];
-  if (k.startsWith('gift')) return ['Star', '#EDBB5F'];
-  if (k === 'mix') return ['Headphones', '#A496FF'];
-  if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A496FF'];
-  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], barvis: ['Ear', '#A496FF'], barvis_back: ['Ear', '#A496FF'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], role_music: ['Award', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
+  if (k.startsWith('teamreview')) return ['Shield', '#E9BB68'];
+  if (k.startsWith('gift')) return ['Star', '#E9BB68'];
+  if (k === 'mix') return ['Headphones', '#A694FA'];
+  if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A694FA'];
+  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#E9BB68'], radio: ['Radio', '#E9BB68'], shelf: ['List', '#E9BB68'], session: ['Gem', '#E9BB68'], barvis: ['Ear', '#A694FA'], barvis_back: ['Ear', '#A694FA'], gift: ['Star', '#E9BB68'], bought: ['Star', '#E9BB68'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#E9BB68'], team: ['Shield', '#E9BB68'], role: ['Shield', '#E9BB68'], role_music: ['Award', '#E9BB68'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#9AA3BF'];
 }
 const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Today' : d < 7 * 86400_000 ? 'This week' : 'Earlier'; };
 export function ActivityPage() {

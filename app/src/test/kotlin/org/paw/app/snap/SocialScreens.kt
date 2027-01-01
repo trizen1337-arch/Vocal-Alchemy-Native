@@ -302,6 +302,25 @@ class SocialScreens : SnapshotBase() {
         assertEquals(listOf("lo-fi", "boom bap", "porch soul") to listOf("conscious"), t.sound to t.writing)
     }
 
+    @Test fun reactions() {
+        // Held down, the like opens all of them, and a tap on it still only likes.
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("storm")), handle = "nova_slate")
+        open(s)
+        waitFor("Barometer")
+        val was = runBlocking { s.api.track(DemoTown.song("storm")) }
+        icon(if (was.youLiked) "Liked" else "Like").performTouchInput { longClick() }
+        for ((_, name) in org.paw.app.social.REACTIONS) icon(name.substringAfter(' ')).assertExists()
+        icon("Smooth").performClick()
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithContentDescription("GOAT").fetchSemanticsNodes().size)
+        wait("the server has it") { runBlocking { ("smooth" in s.api.track(DemoTown.song("storm")).yourReactions) != ("smooth" in was.yourReactions) } }
+        assertEquals(was.youLiked, runBlocking { s.api.track(DemoTown.song("storm")) }.youLiked)
+        // Taken back where it was given.
+        icon("React").performClick()
+        icon("Smooth").performClick()
+        wait("the server took it back") { runBlocking { s.api.track(DemoTown.song("storm")).yourReactions == was.yourReactions } }
+    }
+
     @Test fun feat_song() = shot("social-feat-song", "Three pens", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("mecca"))))
     @Test fun numbers() = shot("social-stats", "Plays by day", DemoTown.session(Tab.Feed, Route.StatsPage(DemoTown.song("wicked"))))
 
@@ -311,7 +330,8 @@ class SocialScreens : SnapshotBase() {
         waitFor("Barometer")
         val was = runBlocking { s.api.track(DemoTown.song("storm")) }
         icon(if (was.youLiked) "Liked" else "Like").performClick()
-        text("🐐 GOAT").performClick()
+        icon("React").performClick()
+        icon("GOAT").performClick()
         icon("Write to Quiet Storm").performTextInput("The pen on this")
         icon("Send").performClick()
         // It is below what the song is like, which is a tap to open and no more than a line until then.
@@ -1112,7 +1132,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun uploads_that_need_a_word() {
         val s = DemoTown.session(Tab.Feed)
         open(s)
-        waitFor("GOAT")
+        waitFor("Judge now")
         s.uploads.all += Posting("Night Shift").apply { failed = "The connection was lost" }
         s.uploads.all += Posting("Gold Teeth").apply { refused = true; failed = "You can add @kaylo once you follow each other or share a crew" }
         s.uploads.all += Posting("Porch Light").apply { step = "Sending"; progress = 0.42f }

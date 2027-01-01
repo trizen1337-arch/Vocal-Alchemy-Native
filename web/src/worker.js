@@ -143,17 +143,17 @@ function fromBandlab(bare) {
   const help = 'https://help.bandlab.com/hc/en-us/articles/';
   const at = 'https://deivox.win';
   return new Response(bare ? null : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title}</title><meta name="description" content="${about}"><link rel="canonical" href="${at}${FROM_BANDLAB}"><link rel="icon" href="/icons/favicon.png"><meta name="theme-color" content="#090C15">
+<title>${title}</title><meta name="description" content="${about}"><link rel="canonical" href="${at}${FROM_BANDLAB}"><link rel="icon" href="/icons/favicon.png"><meta name="theme-color" content="#0C101B">
 <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${about}"><meta property="og:url" content="${at}${FROM_BANDLAB}"><meta property="og:image" content="${at}/icons/icon-512.png">
 <style>
 @font-face{font-family:Onest;src:url(/fonts/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#090C15;color:#E9EDF8;font:17px/1.6 Onest,system-ui,sans-serif;overflow-wrap:break-word}
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0C101B;color:#F1F0FA;font:17px/1.6 Onest,system-ui,sans-serif;overflow-wrap:break-word}
 main{max-width:39em;margin:0 auto;padding:28px 20px 64px}.mark{display:block;width:56px;height:56px;margin-bottom:22px}
 h1{font-size:clamp(30px,8vw,42px);line-height:1.12;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}h2{font-size:23px;line-height:1.25;margin:44px 0 10px}
-p{margin:0 0 14px}.dim{color:#939DB9;font-size:15px}a{color:#A496FF}a:focus-visible{outline:3px solid #55D4E6;outline-offset:3px;border-radius:6px}
-.go{display:inline-block;background:#A496FF;color:#0B1020;font-weight:650;text-decoration:none;border-radius:16px;padding:14px 26px;margin:8px 0 14px}
-.promise{background:#101626;border:1px solid #222B45;border-radius:20px;padding:20px 22px;margin:0 0 20px;font-size:20px;line-height:1.45;font-weight:600}
-ol,ul{margin:0 0 14px;padding-left:1.35em}li{margin:0 0 9px;padding-left:.2em}li::marker{color:#939DB9}footer{margin-top:48px;padding-top:18px;border-top:1px solid #222B45}
+p{margin:0 0 14px}.dim{color:#9AA3BF;font-size:15px}a{color:#A694FA}a:focus-visible{outline:3px solid #55D4E6;outline-offset:3px;border-radius:6px}
+.go{display:inline-block;background:#A694FA;color:#0B1020;font-weight:650;text-decoration:none;border-radius:16px;padding:14px 26px;margin:8px 0 14px}
+.promise{background:#151B2D;border:1px solid #262F4B;border-radius:20px;padding:20px 22px;margin:0 0 20px;font-size:20px;line-height:1.45;font-weight:600}
+ol,ul{margin:0 0 14px;padding-left:1.35em}li{margin:0 0 9px;padding-left:.2em}li::marker{color:#9AA3BF}footer{margin-top:48px;padding-top:18px;border-top:1px solid #262F4B}
 </style></head><body><main><img class="mark" src="/icons/mark.png" alt="Deivox" width="56" height="56">
 <h1>${title}</h1>
 <p>Record, edit and mix in your browser or on Android, whatever kind of music you make. Recording and exporting to your own device will always be free.</p>
