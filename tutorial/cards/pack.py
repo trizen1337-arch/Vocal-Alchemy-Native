@@ -6,17 +6,19 @@ SRC, CARDS, OUT = map(pathlib.Path, sys.argv[1:4]); L = K.data["lessons"]
 if OUT.exists(): shutil.rmtree(OUT)
 (OUT / "One lesson at a time").mkdir(parents=True); (OUT / "Pictures").mkdir(); PAGE = OUT.parent / "page"; shutil.rmtree(PAGE, ignore_errors=True); (PAGE / "c").mkdir(parents=True)
 T, D, A = K.TEXT, K.DIM, K.ACC
+# Where each set of lessons begins.
+SETS = {"1": "Start here", "11": "Effects", "15": "The beat maker"}
 def cover():
     c = Image.new("RGBA", (1080, 1920), K.BG); d = ImageDraw.Draw(c)
-    f = K.font(800, 104); y = 130
-    for l in ("How to use", "Deivox"): d.text((58, y), l, font=f, fill=T); y += 118
-    y += 16; d.text((60, y), "Never made a song before? Start at 1.", font=K.font(400, 42), fill=D); y += 62
-    d.text((60, y), "Each lesson is a few taps. Look for the circle.", font=K.font(400, 42), fill=D); y += 96
-    h = (1920 - 60 - y) / len(L)
+    y = 80; d.text((58, y), "How to use Deivox", font=K.font(800, 96), fill=T); y += 132
+    d.text((60, y), "Never made a song before? Start at 1.", font=K.font(400, 40), fill=D); y += 54
+    d.text((60, y), "Each lesson is a few taps. Look for the circle.", font=K.font(400, 40), fill=D); y += 62
+    h = (1920 - 50 - y - 72 * len(SETS)) / len(L)
     for x in L:
-        d.rounded_rectangle([60, y + 6, 1020, y + h - 6], 30, fill=K.PANEL); m = y + h / 2
-        d.ellipse([90, m - 36, 162, m + 36], fill=K.RING); d.text((126, m), x["id"], font=K.font(800, 42), fill=K.INK, anchor="mm")
-        d.text((196, m), x["title"], font=K.font(600, 44), fill=T, anchor="lm"); d.text((990, m), f"{len(x['steps'])} steps", font=K.font(400, 32), fill=D, anchor="rm"); y += h
+        if x["id"] in SETS: d.text((60, y + 44), SETS[x["id"]], font=K.font(700, 38), fill=A, anchor="lm"); y += 72
+        d.rounded_rectangle([60, y + 3, 1020, y + h - 3], 22, fill=K.PANEL); m = y + h / 2
+        d.ellipse([82, m - 26, 134, m + 26], fill=K.RING); d.text((108, m), x["id"], font=K.font(800, 30), fill=K.INK, anchor="mm")
+        d.text((162, m), x["title"], font=K.font(600, 36), fill=T, anchor="lm"); d.text((992, m), f"{len(x['steps'])} steps", font=K.font(400, 28), fill=D, anchor="rm"); y += h
     return c.convert("RGB")
 cov = cover(); cov.save(CARDS / "0-0.png")
 allp = [cov]
@@ -29,13 +31,13 @@ pdf(OUT / "Deivox for beginners.pdf", allp, "How to use Deivox")
 e = html.escape
 sec = "".join(f'''<section id="lesson-{x['id']}" class="{'alt' if n % 2 else ''}"><div class="head"><b class="n">{x['id']}</b><div><h2>{e(x['title'])}</h2><p>{e(x['about'])}</p></div><nav aria-label="Move through lesson {x['id']}"><button type="button" data-go="-1" aria-label="Previous step">‹</button><button type="button" data-go="1" aria-label="Next step">›</button></nav></div>
 <ol tabindex="0" aria-label="Steps of lesson {x['id']}">{''.join(f"""<li><img src="c/{x['id']}-{i}.webp" width="1080" height="1920" {'loading="lazy" ' if n or i > 2 else ''}alt="Step {i}. {e(s['say'])} {e(s.get('more') or '')}"></li>""" for i, s in enumerate(x['steps'], 1))}</ol></section>''' for n, x in enumerate(L))
-toc = "".join(f'<li><a href="#lesson-{x["id"]}"><b>{x["id"]}</b><span>{e(x["title"])}</span></a></li>' for x in L)
+toc = "".join((f'<li class="set">{SETS[x["id"]]}</li>' if x["id"] in SETS else "") + f'<li><a href="#lesson-{x["id"]}"><b>{x["id"]}</b><span>{e(x["title"])}</span></a></li>' for x in L)
 import base64
 font = base64.b64encode((K.H / "onest.woff2").read_bytes()).decode()
 (PAGE / "index.html").write_text(f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How to use Deivox</title>
-<meta name="claude:search" content="A beginner's picture guide to Deivox, a music studio and community for every genre. Ten short swipeable lessons with real screenshots and bright circles on what to tap: get in, make a first song, make a voice sound good, post it, find songs, judge songs, build beats, drums and melodies, and a guide for people coming from BandLab. Dark, with lime circles.">
+<meta name="claude:search" content="A beginner's picture guide to Deivox, a music studio and community for every genre. Eighteen short swipeable lessons with real screenshots and bright circles on what to tap: get in, make a first song, make a voice sound good, post it, find songs, judge songs, build beats, drums and melodies, use and choose effects, and a guide for people coming from BandLab. Dark, with lime circles.">
 <style>
 @font-face{{font-family:Onest;src:url(data:font/woff2;base64,{font}) format("woff2");font-weight:100 900}}
 :root{{color-scheme:dark;--bg:#090C15;--panel:#101626;--up:#263052;--ink:#E9EDF8;--dim:#A9B2CE;--ring:#D8FF3E;--violet:#A496FF}}
@@ -47,6 +49,7 @@ h1{{font-size:clamp(40px,9vw,64px);line-height:1.05;margin:0 0 14px;font-weight:
 header p{{margin:0;color:var(--dim);max-width:34ch;font-size:18px}}
 .toc{{list-style:none;margin:0;padding:0;display:grid;gap:8px;align-content:start}}
 .toc a{{display:flex;align-items:center;gap:14px;min-height:54px;padding:8px 14px;border-radius:16px;background:var(--panel);color:inherit;text-decoration:none;font-weight:600}}
+.toc .set{{grid-column:1/-1;color:var(--violet);font-weight:700;padding:10px 4px 0}}
 .toc a:hover{{background:var(--up)}}
 .toc b,.n{{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--ring);color:#0B1020;font-weight:800}}
 section{{padding-block:36px 40px}}.alt{{background:var(--panel)}}

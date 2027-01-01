@@ -72,7 +72,7 @@ const home = async () => { await page.goto(`${town.url}/`); await text('Judge no
 const inStudio = async () => { await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 40_000 }); await wait(5000); };
 
 /** A wheel turned over one place: right, and down. */
-const slide = async (x, y, dx, dy = 0, ms = 700) => { await page.mouse.move(x, y); await page.mouse.wheel(dx, dy); await wait(ms); };
+const slide = async (x, y, dx, dy = 0, ms = 700) => { await page.mouse.move(x, y); await page.mouse.wheel(dx * dpr * dpr, dy * dpr * dpr); await wait(ms); };  // on a sharper screen a turn moves that much less
 /** A beat with a short take on it. */
 const take = async () => { await page.goto(town.url + '/beats'); await wait(2000); await vis(page.locator('.beatrow a')).click(); await wait(1500); await btn('Record on it').click(); await inStudio(); await tap(206, 829, 1500); await tap(206, 523, 7000); await tap(206, 829, 2500); };
 /** Until the beat that is being made is there. */
@@ -228,7 +228,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     ]) { await fx(name); await step(say, more, at, { before: 0, act: off, after: 300 }); }
     await tap(386, 224, 1200); await tap(60, 116, 900); await tap(176, 764, 1500); await peek('f-beatfx'); await tap(206, 430, 1200); await peek('f-beatadd');
     await tap(130, 229, 500); await page.keyboard.type('make room', { delay: 15 }); await wait(800); await tap(150, 343, 1500);
-    await step('Beat covers your voice? Make room, on the beat.', 'Tap your beat first. It steps back while you sing.', [64, 428, 76, 108], { before: 0, act: async () => {} });
+    await step('Beat covers your voice? Make room, on the beat.', 'Tap your beat first. It steps back while you sing.', [38, 428, 68, 100], { before: 0, act: async () => {} });
   },
   async fxkinds() {
     await take(); await tap(176, 764, 1500); await slide(200, 290, 4000); await tap(358, 289, 1200);
@@ -287,7 +287,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await tap(165, 132, 900);
     await step('Tap Copy to make a new version.', 'The old one stays as it is.', [108, 456, 92, 42], { after: 1200 });
     await step('Tap boxes to change it.', null, [7, 232, 398, 42], { act: async () => { for (const n of [4, 12, 14]) await tap(86 + n * 20.75, 253, 200); } });
-    await step('Tap Place.', 'Your new part goes in where the drums end.', [8, 681, 396, 42], { act: async () => {} });
+    await step('Tap Place.', 'Your new part goes into the first free spot in your song.', [8, 681, 396, 42], { act: async () => {} });
   },
   async walk() {
     lesson('x', 'spots', '');
