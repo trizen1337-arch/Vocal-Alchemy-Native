@@ -3,12 +3,24 @@
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
 "dpr": "1",
-"parts": "fxlook"
+"parts": "fxsay,fxadd"
 },
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
 "dpr": "1",
-"parts": "beatlook"
+"parts": "fxfix,fxkinds"
+},
+{
+"script": "tour",
+"ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+"dpr": "1",
+"parts": "bmchange"
+},
+{
+"script": "tour",
+"ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+"dpr": "1",
+"parts": "bmplay"
 }
 ]
