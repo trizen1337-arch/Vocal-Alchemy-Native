@@ -1,27 +1,27 @@
 # Sending Deivox's mail with Cloudflare
 
-Chosen by the owner on Jan 1, 2027. That was the choice of a way, not a yes to buy an address, change DNS or switch anything on live. Nothing here is done yet.
+Chosen by the owner on Jan 1, 2027. That was the choice of a way, not a yes to change DNS or switch anything on. The owner bought `deivox.win` at Cloudflare the same day. Step 1 is done, the rest isn't.
 
-`ADDRESS` stands for the web address the owner buys. On Jan 1 the Cloudflare account had none, and its sending limits allowed any recipient, which fits the paid plan.
+The account's sending limits allowed any recipient on Jan 1, which fits the paid plan.
 
-**What stays as it is:** the website and the server keep their `workers.dev` addresses. `SITE_URL`, `GOOGLE_REDIRECT_URI`, routes and custom domains are not touched. `ADDRESS` is only what stands after the @.
+**What stays as it is:** the website and the server keep their `workers.dev` addresses. `SITE_URL`, `GOOGLE_REDIRECT_URI`, routes and custom domains are not touched. `deivox.win` is only what stands after the @.
 
-## 1. The address (the owner)
+## 1. The address (done)
 
-Bought at Cloudflare, in the account Deivox runs in, so its DNS is there from the start. Cloudflare's sending needs that.
+`deivox.win`, bought at Cloudflare in the account Deivox runs in, so its DNS is there. It renews by itself. **The owner has to confirm Cloudflare's email within 14 days**, by Jan 15, or the address can be suspended.
 
 ## 2. Let it send (needs a yes: it changes DNS)
 
-Use `mail.ADDRESS`, not `ADDRESS` itself. Mailboxes at `ADDRESS` stay possible later.
+Use `mail.deivox.win`, not `deivox.win` itself. Mailboxes at `deivox.win` stay possible later.
 
-1. `POST /zones/{zone}/email/sending/subdomains/preview` with `{"name":"mail.ADDRESS"}` shows the records. Compare before adding:
+1. Previewed on Jan 1 (`POST /zones/{zone}/email/sending/subdomains/preview` with `{"name":"mail.deivox.win"}`, which adds nothing): six records, and the address had none to clash with.
 
    | Record | Where | For |
    | --- | --- | --- |
-   | MX | `cf-bounce.mail.ADDRESS` | mail that comes back |
-   | TXT (SPF) | `cf-bounce.mail.ADDRESS` | who may send |
-   | TXT (DKIM) | `cf-bounce._domainkey.mail.ADDRESS` | the signature |
-   | TXT (DMARC) | `_dmarc.mail.ADDRESS`, `p=reject` | what fails is refused |
+   | MX, three | `cf-bounce.mail.deivox.win` | mail that comes back |
+   | TXT (SPF) | `cf-bounce.mail.deivox.win` | who may send |
+   | TXT (DKIM) | `cf-bounce._domainkey.mail.deivox.win` | the signature |
+   | TXT (DMARC) | `_dmarc.mail.deivox.win`, `p=reject` | what fails is refused |
 
 2. `POST /zones/{zone}/email/sending/subdomains` with the same body adds it. In the dashboard: Compute > Email Service > Email Sending > Onboard Domain.
 3. `GET .../subdomains/{id}/dns/status` until it is ready.
@@ -35,19 +35,19 @@ In `social/worker/wrangler.staging.toml`, not before step 2 is done:
 
 ```toml
 # under [vars]
-MAIL_FROM = "hello@mail.ADDRESS"
+MAIL_FROM = "hello@mail.deivox.win"
 YOUNG_ACCOUNTS = "13_15,16_17"
 
 [[send_email]]
 name = "MAIL"
-allowed_sender_addresses = ["hello@mail.ADDRESS"]
+allowed_sender_addresses = ["hello@mail.deivox.win"]
 ```
 
-1. Apply migrations up to `0051` to `deivox-social-staging`, then put up this server and website there, with `--config wrangler.staging.toml` and `--config wrangler.staging.jsonc`.
+1. Apply `0050` and `0051` to `deivox-social-staging`, which was at `0049` on Jan 1, then put up this server and website there, with `--config wrangler.staging.toml` and `--config wrangler.staging.jsonc`.
 2. `/v1/enrollment` should say `email`, and `/privacy` should name the mail.
 3. The test server has `OPEN_SIGNUPS = "false"`. Use an invite code, or open it for the test.
 4. Join by email with an address you can open. Then do the phone test in `TURN-ON.md`.
-5. Look where the mail lands, in Gmail and in one other service. The sender is at `ADDRESS` and the link goes to `workers.dev`, which a spam filter may not like. If it lands in spam, moving the website to `ADDRESS` is the likely cure. That is a change of its own, with Google's sign-in address in it.
+5. Look where the mail lands, in Gmail and in one other service. The sender is at `deivox.win`, a new address with a less usual ending, and the link goes to `workers.dev`. A spam filter may not like either. If it lands in spam, moving the website to `deivox.win` is the likely cure. That is a change of its own, with Google's sign-in address in it.
 6. Only write to real mailboxes. Mail to made-up ones counts against the account.
 
 ## 4. Live (needs its own yes)
