@@ -52,6 +52,7 @@ import * as safety from './safety.js';
 import * as quiet from './quiet.js';
 import * as ages from './ages.js';
 import * as young from './young.js';
+import * as youngRooms from './youngRooms.js';
 import * as referrals from './referrals.js';
 import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
@@ -114,14 +115,23 @@ const ROUTES = [
   // Ages: what the store says, a parent's yes, and what people under 18 hear and post (ages.js, young.js)
   ['GET', '/v1/me/age', (r, env) => ages.myAge(r, env)],
   ['POST', '/v1/me/age-signal', (r, env) => ages.takeSignal(r, env)],
-  ['POST', '/v1/me/young/code', (r, env) => ages.makeCode(r, env)],
-  ['GET', '/v1/parent', (r, env) => ages.mineAsParent(r, env)],
-  ['POST', '/v1/parent', (r, env) => ages.claimYoung(r, env)],
-  ['PATCH', '/v1/parent/:handle', (r, env, u, h) => ages.setYoung(r, env, h)],
-  ['DELETE', '/v1/parent/:handle', (r, env, u, h) => ages.dropYoung(r, env, h)],
-  ['POST', '/v1/parent/:handle/delete', (r, env, u, h) => ages.dropYoung(r, env, h, profile.erase)],
+  ['POST', '/v1/me/young/parent', (r, env) => ages.askParent(r, env)],
+  ['POST', '/v1/me/young/code', () => ages.noCode()],
+  ['GET', '/v1/parent', (r, env) => ages.noAccounts(r, env)],
+  ['POST', '/v1/parent/look', (r, env) => ages.lookAsParent(r, env)],
+  ['POST', '/v1/parent/say', (r, env) => ages.sayAsParent(r, env)],
+  ['POST', '/v1/parent/back', (r, env) => ages.leaveAsParent(r, env, 'back')],
+  ['POST', '/v1/parent/no', (r, env) => ages.leaveAsParent(r, env, 'no')],
+  ['POST', '/v1/parent/delete', (r, env) => ages.leaveAsParent(r, env, 'delete', profile.erase)],
+  ['POST', '/v1/parent/link', (r, env) => ages.newLink(r, env)],
   ['GET', '/v1/admin/young', (r, env) => ages.youngQueue(r, env)],
-  ['POST', '/v1/admin/young', (r, env) => ages.checkYoung(r, env)],
+  ['POST', '/v1/admin/young', (r, env) => ages.sendBack(r, env)],
+  ['GET', '/v1/young/rooms', (r, env) => youngRooms.rooms(r, env)],
+  ['GET', '/v1/young/rooms/:id/messages', (r, env, u, id) => youngRooms.messages(r, env, id, u)],
+  ['POST', '/v1/young/rooms/:id/messages', (r, env, u, id) => youngRooms.say(r, env, id)],
+  ['DELETE', '/v1/young/rooms/:id/messages/:mid', (r, env, u, id, m) => youngRooms.takeBack(r, env, id, m)],
+  ['PUT', '/v1/young/rooms/:id/messages/:mid/hide', (r, env, u, id, m) => youngRooms.hide(r, env, id, m)],
+  ['DELETE', '/v1/young/hidden', (r, env) => youngRooms.showAll(r, env)],
   ['GET', '/v1/shelf', (r, env) => young.shelf(env)],
   ['GET', '/v1/shelf/:id/audio', (r, env, u, id) => young.shelfAudio(r, env, id)],
   ['POST', '/v1/shelf/:id/report', (r, env, u, id) => young.reportShelf(r, env, id)],

@@ -111,7 +111,7 @@ sealed interface Route {
     data object NewPassword : Route
     data object Blocked : Route
     data object YoungPost : Route
-    data object Parent : Route
+    data object YoungChat : Route
     data object YoungPeople : Route
     data object Shelf : Route
     data object QuietPages : Route

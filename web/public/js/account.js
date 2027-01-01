@@ -1,7 +1,6 @@
 // Getting in, staying in and keeping others out.
 import { html, useRef, useState, useEffect } from './vendor/preact.js';
 import { useFeatures } from './quiet.js';
-import { ParentRow } from './young.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
 import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
@@ -115,7 +114,7 @@ export function SettingsPage() {
     <${SwitchRow} text="Covers move with the music" on=${moves()} about="On this device" g="Disc" onChange=${(x) => { letMove(x); redraw((n) => n + 1); }}/>
     ${!session.listener && html`<${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>`}
     ${him?.here && !session.listener && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
-    ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${ParentRow}/><${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
+    ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
     <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Member" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
     <${Section} text="App"/>${!session.listener && html`<${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/>`}<${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}

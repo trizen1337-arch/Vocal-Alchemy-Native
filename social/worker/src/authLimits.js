@@ -1,5 +1,5 @@
 import { RULES } from './rules.js';
-import { fail, newId, now } from './util.js';
+import { DAY, fail, newId, now } from './util.js';
 
 const secretOf = (env) => env.AUTH_ADDRESS_KEY || env.AUTH_PEPPER || fail(503, 'setup_needed', 'Sign-in is not set up right now');
 
@@ -49,7 +49,14 @@ export function reserveVerified(env, scope, id) {
   return reserve(env, [[`auth:${scope}:${id}`, RULES.loginFailuresAllowed]]);
 }
 
-async function reserve(env, limits) {
+/** Mail to a parent: so many a day for one account, and for one address whoever gives it. Kept for a day (settle.js). */
+export async function reserveMail(env, id, hash) {
+  await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
+}
+/** What stands for a parent's address. The address itself is never kept. */
+export const parentHash = (env, email) => keyed(env, 'young-parent', email);
+
+async function reserve(env, limits, within = RULES.loginWindowMs, full = 'Too many tries. Wait 15 minutes and try again') {
   const attempt = newId();
   const at = now(env);
   // SQLite evaluates and writes the reservation in one statement. Concurrent
@@ -63,8 +70,8 @@ async function reserve(env, limits) {
        WHERE (SELECT COUNT(*) FROM login_failures
               WHERE handle = candidate.bucket AND at > ?) >= candidate.ceiling
      )`,
-  ).bind(...limits.flat(), at, attempt, at - RULES.loginWindowMs).run();
-  if (!result.meta.changes) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
+  ).bind(...limits.flat(), at, attempt, at - within).run();
+  if (!result.meta.changes) fail(429, 'too_many_tries', full);
   return attempt;
 }
 

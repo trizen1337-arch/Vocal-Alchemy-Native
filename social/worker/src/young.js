@@ -1,4 +1,8 @@
-// The songs people under 18 hear, and the few that 16 and 17 may post.
+// The songs people under 18 hear, and the ones they post.
+//
+// What they post is theirs among themselves: status 'young' instead of 'live', so that every list, chart, feed, battle
+// and count of Deivox leaves it out without being told to. They hear each other's first, newest first and the same for
+// everybody, and under those what grown-ups put up and didn't mark explicit.
 //
 // One view of a song for all of them: a title, who made it, how long it is. No
 // words of others, no links, no pictures anybody put up, no counts and no feed
@@ -7,14 +11,15 @@
 import { requireUser } from './auth.js';
 import { grownSql } from './age.js';
 import { shelfOn, youngOf } from './ages.js';
-import { body, fail, int, json, newId, now, privateJson, forget, DAY } from './util.js';
+import { body, fail, int, json, newId, now, privateJson, DAY } from './util.js';
 import { RULES } from './rules.js';
-import { requireAdmin } from './auth.js';
+import { rank, requireAdmin } from './auth.js';
 import { rulesAccepted } from './communityRules.js';
 import { incomingOpus, peaks, serveObject } from './tracks.js';
 import { store } from './storage.js';
 import { held } from './safety.js';
 import { plain } from './quiet.js';
+import { rude, unfit } from './youngWords.js';
 import { runAll } from './notices.js';
 import { tellTeam } from './team.js';
 
@@ -71,38 +76,42 @@ export async function onShelf(request, env, id, on) {
 
 // With an account ------------------------------------------------------------------
 
-/** SQL: what this group hears. Up to 15 only what a person checked; 16 and 17 whatever isn't marked explicit. */
-const forGroup = (group) => (group === '16_17' ? LIVE : `${SHELF} AND t.id IN (SELECT track_id FROM shelf)`);
+/** SQL: each other's songs, and the grown-ups' that aren't marked explicit. */
+const OURS = `(t.status = 'young' AND t.kind = 'young' AND t.audio_key IS NOT NULL AND u.banned = 0 AND u.deleted = 0)`;
+const HEARD = `(${OURS} OR (${LIVE} AND ${grownSql('u')} AND u.age_hold = 0)) AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?1)`;
 const LISTS = {
-  new: ['', 't.live_at'],
-  picked: ['AND t.id IN (SELECT track_id FROM radio UNION SELECT track_id FROM shelf)', 't.live_at'],
-  saved: ['AND t.id IN (SELECT track_id FROM young_saves WHERE user_id = ?1)', 't.live_at'],
+  new: '',
+  picked: 'AND t.id IN (SELECT track_id FROM radio UNION SELECT track_id FROM shelf)',
+  saved: 'AND t.id IN (SELECT track_id FROM young_saves WHERE user_id = ?1)',
 };
+// One number to go on from: each other's songs are all ahead of the others'.
+const PLACE = `(t.live_at + CASE WHEN t.status = 'young' THEN 10000000000000 ELSE 0 END)`;
 
-/** GET /v1/young/songs?list=new|picked|saved&before=: newest first, the same for everybody. */
+/** GET /v1/young/songs?list=new|picked|saved&before=: each other's first, then newest first, the same for everybody. */
 export async function songs(request, env, url) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
   if (!y) fail(404, 'not_found');
-  const [where] = LISTS[url.searchParams.get('list') || 'new'] ?? fail(400, 'bad_field'), before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-  const { results } = await env.DB.prepare(`SELECT t.id, t.title, u.display_name artist, t.duration_ms, t.peaks, t.live_at, EXISTS (SELECT 1 FROM young_saves WHERE user_id = ?1 AND track_id = t.id) saved
-      FROM tracks t JOIN users u ON u.id = t.user_id WHERE ${forGroup(y.group)} ${where} AND t.live_at < ?2
-        AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?1) ORDER BY t.live_at DESC LIMIT ${PAGE}`).bind(user.id, before).all();
-  return privateJson({ songs: results.map((r) => view(r, { saved: !!r.saved })), next: results.length === PAGE ? results[PAGE - 1].live_at : null });
+  const where = LISTS[url.searchParams.get('list') || 'new'] ?? fail(400, 'bad_field'), before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const { results } = await env.DB.prepare(`SELECT t.id, t.title, t.status, u.display_name artist, t.duration_ms, t.peaks, ${PLACE} place, EXISTS (SELECT 1 FROM young_saves WHERE user_id = ?1 AND track_id = t.id) saved
+      FROM tracks t JOIN users u ON u.id = t.user_id WHERE ${HEARD} ${where} AND ${PLACE} < ?2 ORDER BY place DESC LIMIT ${PAGE}`).bind(user.id, before).all();
+  // A song nobody marked explicit can still be called something that is.
+  const fit = results.filter((r) => !rude(r.title) && !rude(r.artist));
+  return privateJson({ songs: fit.map((r) => view(r, { saved: !!r.saved, ours: r.status === 'young' })), next: results.length === PAGE ? results[PAGE - 1].place : null });
 }
-const hearable = async (env, y, id, viewerId) => env.DB.prepare(`SELECT t.id, t.audio_key FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ?1 AND ${forGroup(y.group)} AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?2 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?2)`).bind(id, viewerId).first();
+const hearable = async (env, id, viewerId) => env.DB.prepare(`SELECT t.id, t.audio_key FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ?2 AND ${HEARD}`).bind(viewerId, id).first();
 
-/** GET /v1/young/songs/:id/audio: their own always, so that nobody loses a song; others' when it's for their group. */
+/** GET /v1/young/songs/:id/audio: their own always, so that nobody loses a song; others' when it's for them. And the team's, when one is reported. */
 export async function songAudio(request, env, id) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
-  const own = await env.DB.prepare(`SELECT audio_key FROM tracks WHERE id = ? AND user_id = ? AND status IN ('live', 'hidden') AND audio_key IS NOT NULL`).bind(id, user.id).first();
-  const r = own && !(await held(env, 'track', id)) ? own : y?.state === 'open' ? await hearable(env, y, id, user.id) : null;
+  const own = await env.DB.prepare(`SELECT user_id, audio_key FROM tracks WHERE id = ?1 AND (user_id = ?2 AND status IN ('live', 'young', 'hidden') OR ?3 AND kind = 'young' AND status IN ('young', 'hidden')) AND audio_key IS NOT NULL`).bind(id, user.id, rank(user) >= 1 ? 1 : 0).first();
+  const r = own && !(await held(env, 'track', id)) ? own : y?.state === 'open' ? await hearable(env, id, user.id) : null;
   if (!r) fail(404, 'no_track');
   return serveObject(request, env, r.audio_key);
 }
 /** PUT and DELETE /v1/young/songs/:id/save. For them alone: the artist isn't told and nothing is counted. */
 export async function save(request, env, id, on) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
-  if (on && !(y && await hearable(env, y, id, user.id))) fail(404, 'no_track');
+  if (on && !(y && await hearable(env, id, user.id))) fail(404, 'no_track');
   await (on ? env.DB.prepare('INSERT OR IGNORE INTO young_saves (user_id, track_id, at) VALUES (?, ?, ?)').bind(user.id, id, now(env)) : env.DB.prepare('DELETE FROM young_saves WHERE user_id = ? AND track_id = ?').bind(user.id, id)).run();
   return json({ ok: true });
 }
@@ -113,7 +122,7 @@ export async function save(request, env, id, on) {
 export async function mine(request, env) {
   const user = await requireUser(request, env);
   const { results } = await env.DB.prepare(`SELECT t.id, t.title, t.duration_ms, t.peaks, t.status, t.plays_n, u.display_name artist FROM tracks t JOIN users u ON u.id = t.user_id
-    WHERE t.user_id = ?1 AND t.status IN ('live', 'hidden') AND t.kind = 'song' AND NOT EXISTS (SELECT 1 FROM holds h WHERE h.target_type = 'track' AND h.target_id = t.id AND h.state != 'released') ORDER BY t.created_at DESC LIMIT 200`).bind(user.id).all();
+    WHERE t.user_id = ?1 AND t.status IN ('live', 'young', 'hidden') AND t.kind IN ('song', 'young') AND NOT EXISTS (SELECT 1 FROM holds h WHERE h.target_type = 'track' AND h.target_id = t.id AND h.state != 'released') ORDER BY t.created_at DESC LIMIT 200`).bind(user.id).all();
   return privateJson({ songs: results.map((r) => view(r, { plays: r.plays_n, paused: r.status === 'hidden' })) });
 }
 /** POST /v1/young/songs {title, durationMs, peaks?, beatId?, agreed: true}. No words, picture, link or name of anybody goes along. */
@@ -125,12 +134,14 @@ export async function makeSong(request, env) {
   const today = (await env.DB.prepare('SELECT COUNT(*) n FROM tracks WHERE user_id = ? AND created_at > ?').bind(user.id, t - DAY).first()).n;
   if (today >= RULES.quiet.perDay) fail(429, 'upload_limit', 'That was a lot for one day. Try again tomorrow');
   const beat = b.beatId ? await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first() : null;
+  const title = plain(b.title, 'title', 60), no = unfit(title);
+  if (no) fail(400, 'not_fit', no);
   const id = newId('t_');
-  await env.DB.prepare(`INSERT INTO tracks (id, user_id, title, duration_ms, created_at, explicit, peaks, beat_id, barvis_off, kind) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1, 'song')`)
-    .bind(id, user.id, plain(b.title, 'title', 60), int(b.durationMs, { min: 1000, max: RULES.maxTrackMs, name: 'length' }), t, peaks(b.peaks), beat?.id ?? null).run();
+  await env.DB.prepare(`INSERT INTO tracks (id, user_id, title, duration_ms, created_at, explicit, peaks, beat_id, barvis_off, kind) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1, 'young')`)
+    .bind(id, user.id, title, int(b.durationMs, { min: 1000, max: RULES.maxTrackMs, name: 'length' }), t, peaks(b.peaks), beat?.id ?? null).run();
   return json({ id, audioUpload: `/v1/young/songs/${id}/audio` }, 201);
 }
-/** PUT /v1/young/songs/:id/audio: with it in, the song is out. It never waits for judges. */
+/** PUT /v1/young/songs/:id/audio: with it in, the song is out, for others under 18 alone. Nobody hears it first: one report takes it down (moderation.js). */
 export async function sendAudio(request, env, id) {
   const user = await requireUser(request, env);
   const s = await env.DB.prepare(`SELECT status FROM tracks WHERE id = ? AND user_id = ?`).bind(id, user.id).first();
@@ -139,7 +150,7 @@ export async function sendAudio(request, env, id) {
   const upload = await incomingOpus(request, RULES.maxUploadBytes);
   await store(env, user, {
     kind: 'song', upload, type: 'audio/ogg',
-    link: (key) => [env.DB.prepare(`UPDATE tracks SET audio_key = ?, bytes = ?, status = 'live', live_at = ?, guarantee_until = 0 WHERE id = ? AND status = 'uploading'`).bind(key, upload.size, now(env), id), forget(env, 'hot')],
+    link: (key) => [env.DB.prepare(`UPDATE tracks SET audio_key = ?, bytes = ?, status = 'young', live_at = ?, guarantee_until = 0 WHERE id = ? AND status = 'uploading'`).bind(key, upload.size, now(env), id)],
   });
   return mine(request, env);
 }

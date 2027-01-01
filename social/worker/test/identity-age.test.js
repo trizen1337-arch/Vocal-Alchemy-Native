@@ -123,7 +123,7 @@ test('Google enrollment honors invitations, DOB, one-time proof and community ru
   const signup = { handle: 'google_artist', dateOfBirth: dob, key: authKey, inviteCode: code };
   assert.equal((await finish({ signup: { ...signup, dateOfBirth: '2014-01-01' } })).body.error, 'age_required');
   // Where 16 and 17 may join, Google isn't how, and it says so.
-  Object.assign(w.env, { YOUNG_ACCOUNTS: '16_17', YOUNG_PLACES: 'any' });
+  Object.assign(w.env, { YOUNG_ACCOUNTS: '16_17', YOUNG_PLACES: 'any', MAIL: { send: async () => {} }, MAIL_FROM: 'a@b.test', SITE_URL: 'https://deivox.test' });
   const sixteen = new Date(w.now()); sixteen.setUTCFullYear(sixteen.getUTCFullYear() - 16); sixteen.setUTCDate(1);
   assert.equal((await finish({ signup: { ...signup, dateOfBirth: sixteen.toISOString().slice(0, 10) } })).body.error, 'young_password');
   delete w.env.YOUNG_ACCOUNTS; delete w.env.YOUNG_PLACES;
