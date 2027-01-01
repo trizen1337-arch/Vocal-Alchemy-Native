@@ -4,7 +4,8 @@
 import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { keyOf, oggOpus } from '../../social/worker/test/harness.js';
+import { keyOf } from '../../social/worker/test/harness.js';
+import { oggOpus } from '../../social/worker/test/fakes.js';
 import { start } from './serve.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright'), [out] = process.argv.slice(2);
