@@ -117,7 +117,7 @@ try {
   await fresh.getByRole('button', { name: 'Send me a code', exact: true }).click();
   await fresh.getByText(/Under 18, join with a username/).waitFor();
   assert.equal((await api('GET', '/demo/mail')).to, lastMail);
-  await fresh.getByText('Another way to join', { exact: true }).click();
+  await fresh.locator('.accountform').getByText('Back', { exact: true }).click();
   await fresh.getByRole('button', { name: 'Continue with email', exact: true }).click();
   await fresh.getByLabel('Email', { exact: true }).fill('new@home.test');
   await fresh.getByLabel('Date of birth').fill('1990-01-01');
