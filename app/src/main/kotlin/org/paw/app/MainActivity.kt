@@ -108,19 +108,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                var eligible by remember { mutableStateOf(PlayAge.allowed(applicationContext)) }
-                if (!eligible) {
-                    AgeConfirmation(confirm = {
-                        PlayAge.confirm(applicationContext)
-                        eligible = true
-                    }, exit = { finish() })
-                    return@MaterialTheme
-                }
+                if (!org.paw.app.social.throughTheDoor(remember { org.paw.app.social.SocialApi({ org.paw.app.social.BuildDefaults.SERVER }, { null }) }, exit = { finish() })) return@MaterialTheme
                 var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
                 // The social frame around the song list: feed, battles, crews,
                 // chat, profile. One for the whole app, with its own settings
                 // and its own player, so a song or an upload outlives this screen.
                 val social = remember { SocialSession.shared(applicationContext) }
+                // An account from before birthdays were asked: its owner is asked here instead of everybody at the door.
+                var said by remember { mutableStateOf(!org.paw.app.BuildConfig.PLAY || PlayAge.confirmed(applicationContext)) }
+                if (!said && social.me?.askAdult == true) {
+                    AgeConfirmation(confirm = { PlayAge.confirm(applicationContext); said = true }, exit = { finish() })
+                    return@MaterialTheme
+                }
                 // Again when somebody signs in. A copy without Google's age check does nothing here.
                 LaunchedEffect(social.signedIn) { social.askAge(this@MainActivity) }
                 // An export waiting for its answer: post it, or send it off the app.

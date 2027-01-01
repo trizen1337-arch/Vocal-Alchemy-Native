@@ -8,7 +8,7 @@ import { normalizeEmail } from './identityEmail.js';
 // server's own share fits the free plan's few milliseconds per request.
 
 import { classifyBirthday, isMinor, requireAdultRegistration, younger } from './age.js';
-import { groupsOpen, keepSignal, signalFrom, signalOn } from './ages.js';
+import { groupsOpen, keepSignal, requireOpenPlace, signalFrom, signalOn } from './ages.js';
 import { RULES } from './rules.js';
 import { reserveAnonymous, reserveVerified, releaseAttempt, unknownEmail } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
@@ -299,7 +299,10 @@ export async function signup(request, env, google = null, input = null) {
   const said = signalOn(env) ? signalFrom(b.ageSignal) : null;
   const group = younger(classifyBirthday(b.dateOfBirth, now(env)), said?.band ?? 'unknown');
   const young = isMinor(group);
-  if (!young || google || !groupsOpen(env).includes(group)) requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
+  const opens = young && groupsOpen(env).includes(group);
+  // A parent's yes hangs on an account with a password of its own, and Deivox keeps no email address of anybody under 18.
+  if (opens && google) fail(403, 'young_password', 'Under 18, join with a handle and a password instead of Google');
+  if (opens) requireOpenPlace(request, env); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
   // Apps from before this was asked don't say, and those are for making music.

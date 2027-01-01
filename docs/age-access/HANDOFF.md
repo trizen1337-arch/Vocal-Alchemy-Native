@@ -4,6 +4,8 @@ Branch `claude/deivox-web-dx-age-access`, from `claude/deivox-web-dx-one-app` cb
 migration was applied, no real account was touched. The owner asked for it on Dec 31 ("we do want to add the age check ... let all ages access the app with
 their proper setups"). That is no yes to a deploy or to a live setting. This is a reading of the law, not legal advice.
 
+**January 1, 2027: `TURN-ON.md` beside this is the newest.** It has where 16 and 17 may join, the other states' laws, and the phone test.
+
 ## Built
 
 | Where | What |

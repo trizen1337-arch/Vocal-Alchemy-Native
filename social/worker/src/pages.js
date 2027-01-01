@@ -8,11 +8,16 @@ import { json } from './util.js';
 import { hasContact } from './moderation.js';
 import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
+import { groupsOpen, signalOn } from './ages.js';
 
 const RULES_DATE = 'December 25, 2026';
 const PRIVACY_DATE = 'January 1, 2027';
 const TERMS_DATE = 'December 29, 2026';
 const SAFETY_DATE = 'December 26, 2026';
+
+// What the pages say about ages changes with the settings that open them (ages.js), and so does the date.
+const YOUNG_DATE = 'January 1, 2027';
+const youngest = (env) => (groupsOpen(env).includes('13_15') ? 13 : groupsOpen(env).includes('16_17') ? 16 : 18);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
@@ -45,7 +50,7 @@ export const leadBack = (to, not) => page('/paid', not ? 'Nothing was charged' :
 /** GET /rules */
 export const rules = (env) => page('/rules', 'House rules', `
 <p>Version ${RULES_VERSION}</p>
-<p class="date">Last changed ${RULES_DATE}</p>
+<p class="date">Last changed ${youngest(env) < 18 ? YOUNG_DATE : RULES_DATE}</p>
 <p>Deivox is for people who make music and want to be heard fairly. These rules hold everywhere in it: songs, beats, pictures, names, battles, comments and chats.</p>
 <h2>Post what’s yours</h2>
 <p>Post songs, beats and pictures you made or are allowed to use. On someone else’s beat you need their okay, and they get the credit. Your work stays yours. Posting it lets Deivox store it and play it to people here, until you delete it.</p>
@@ -64,8 +69,9 @@ export const rules = (env) => page('/rules', 'House rules', `
 <p>You earn credits and crowns by taking part, and credits can also be <a href="/terms">bought</a>. They aren’t money: they can’t be sold to someone else, swapped or paid out. Whoever makes them up with second accounts loses them. Membership and credits get your music in front of more ears. They never change what a judge gives you, and what they pay for counts for no chart.</p>
 <h2>No spam</h2>
 <p>Share your song where it fits. Don’t send the same message to everyone.</p>
-<h2>You’re 18 or older</h2>
-<p>Deivox isn’t for anyone younger.</p>
+${youngest(env) < 18 ? `<h2>How old you have to be</h2>
+<p>Deivox is for people of 18 and over. In some places, people of ${youngest(env)} to 17 can have an account of their own kind once a parent or guardian said yes. It hears songs and uses the studio, and has no chats, comments, links or anything to buy. Say your real age when you join. Don’t try to find out who somebody under 18 is, or to reach them outside Deivox.</p>` : `<h2>You’re 18 or older</h2>
+<p>Deivox isn’t for anyone younger.</p>`}
 <h2>What happens when a rule is broken</h2>
 <p>Anyone can report something from the three dots next to it, and the person isn’t told who did. When ${['zero', 'one', 'two', 'three', 'four', 'five'][RULES.autoHideReports] ?? RULES.autoHideReports} different people report the same song, comment or message, it’s hidden until someone on the team has looked at it. The team can put it back, hide it or take it down, warn someone, stop them from posting for a while, or close the account. You’re told what happened to you and why. Nobody on the team decides about their own things.</p>
 <p>If you think we got it wrong, write to ${write(env)}. If someone is in danger, call your local emergency number first.</p>`);
@@ -82,6 +88,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
 <li>What you do here: who you follow and block, likes, listens, judging, votes, contests, leagues, crews, credits, membership, and whose pages you visit</li>
+<li>Your age group, worked out from the date of birth you type when you join. The date itself isn’t kept${signalOn(env) ? '. The Android app from Google Play may also ask Google Play for your age range, and only the group is kept of that too' : ''}</li>
 <li>Who invited you, when you joined and when you were last around</li>
 <li>Whether you said you’re here to listen, to make music, or both. Only you see it, and you change it in Settings</li>
 <li>When you agreed to the house rules, until you take that back in Settings</li>
@@ -119,7 +126,11 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
 <h2>Under 18</h2>
-<p>Deivox isn’t for anyone under 18. If a child you look after has an account, write to us and we’ll delete it.</p>
+${youngest(env) < 18 ? `<p>In some places, people of ${youngest(env)} to 17 can have an account once a parent or guardian said yes with their own Deivox account, and a person at Deivox checked it. Nobody younger than that can have one.</p>
+<p>Of them Deivox keeps the handle, a scrambled password, the age group, the model of the phone they’re signed in on, which songs they keep, the songs they post, when they agreed to the house rules, reports they make, and who their parent or guardian on Deivox is. It doesn’t keep their birthday, an email address, or what they play, and it makes no list of what they like. Nobody can write to them, follow them or comment on their songs.</p>
+<p>At 16 and 17 they can post songs if their parent or guardian allows it. People on Deivox can hear those and see the name they go by. Songs have no picture and no words with them.</p>
+<p>A parent or guardian can see that the account is there, allow or stop posting, take the yes back, which takes the songs down, or delete the account with everything in it, at any time, in Settings. They can write to us for a copy of what’s kept.</p>
+<p>If somebody younger than ${youngest(env)} has an account, or you never said yes to one, write to us and we’ll delete it.</p>` : '<p>Deivox isn’t for anyone under 18. If a child you look after has an account, write to us and we’ll delete it.</p>'}
 <h2>When this page changes</h2>
 <p>The date at the top changes with it, and anything that matters is told in the app’s news first.</p>`);
 
@@ -152,7 +163,7 @@ ${env.PLAY_SERVICE_ACCOUNT ? `<h2>In the app from Google Play</h2>
 <h2>Getting your money back</h2>
 <p>Write to us within 14 days of paying. Credits you haven’t spent, and a month of membership you’ve hardly used, are refunded, no reasons needed. After that we still look at every case, and if something didn’t work we put it right. Whatever rights the law gives you where you live come on top.</p>
 <h2>Your account</h2>
-<p>You need to be 18 to use Deivox, and to buy. If your account is closed because of the <a href="/rules">house rules</a>, membership stops renewing, and what was left on the account goes with it. If you delete your account, credits you still have are gone, so spend them or ask for a refund first.</p>
+<p>You need to be 18 to ${youngest(env) < 18 ? '' : 'use Deivox, and to '}buy. If your account is closed because of the <a href="/rules">house rules</a>, membership stops renewing, and what was left on the account goes with it. If you delete your account, credits you still have are gone, so spend them or ask for a refund first.</p>
 <h2>When this page changes</h2>
 <p>The date at the top changes with it. What you’ve already bought stays as it was when you bought it.</p>`);
 

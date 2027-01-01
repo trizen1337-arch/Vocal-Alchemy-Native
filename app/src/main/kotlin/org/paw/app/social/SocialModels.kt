@@ -103,6 +103,8 @@ data class Profile(
     val publicProfileUrl: String? = null,
     val young: YoungAccess? = null,
     val plain: Boolean = false,
+    /** From before birthdays were asked, and now younger people can be here: ask once whether this is a grown-up. */
+    val askAdult: Boolean = false,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -152,6 +154,7 @@ data class Profile(
                 publicProfileUrl = o.str("publicProfileUrl"),
                 young = o.optJSONObject("young")?.let(YoungAccess::from),
                 plain = o.optBoolean("plain") || o.optJSONObject("young") != null,
+                askAdult = o.optBoolean("askAdult"),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),

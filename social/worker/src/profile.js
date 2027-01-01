@@ -130,6 +130,7 @@ export async function profileOf(env, id, viewerId) {
     const age = await ageView(env, u);
     if (age.young) out.young = age.young;
     out.plain = age.plain;
+    if (age.askAdult) out.askAdult = true;
   } else if (u.minor) {
     // Of somebody under 18 others see a name and songs, and nothing to find or reach them by.
     Object.assign(out, { bio: '', city: '', links: [], avatar: null, banner: null, online: false, crew: null, publicProfileUrl: null, noContact: true, youFollow: !!r.following, followsYou: false, youBlocked: !!r.blocked });
