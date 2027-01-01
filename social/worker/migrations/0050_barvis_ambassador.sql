@@ -6,8 +6,6 @@ CREATE TABLE ambassador_identity (
 -- Fail preflight on collision rather than taking a member's identity.
 INSERT INTO ambassador_identity SELECT CASE WHEN EXISTS(SELECT 1 FROM users WHERE handle='BARVIS' OR id='system_barvis')
   THEN 'collision' ELSE 'system_barvis' END,'BARVIS';
-ALTER TABLE tracks ADD COLUMN ambassador_first INTEGER;
-CREATE UNIQUE INDEX ambassador_first_share ON tracks(user_id) WHERE ambassador_first=1;
 CREATE TRIGGER reserve_barvis_insert BEFORE INSERT ON users WHEN lower(NEW.handle) = 'barvis'
 BEGIN SELECT RAISE(ABORT, 'reserved handle'); END;
 CREATE TRIGGER reserve_barvis_rename BEFORE UPDATE OF handle ON users WHEN lower(NEW.handle) = 'barvis'

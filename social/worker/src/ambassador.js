@@ -26,22 +26,25 @@ export async function allowed(env, user, key, mutedOK = false) {
     .bind(user.id, now(env)).first();
 }
 
-// Separate from signup and sharing transactions. A lost acknowledgement can safely be retried.
-export async function deliver(env, id, track = null) {
-  if (!enabled(env, track ? 'FIRST_COMMENT' : 'WELCOME')) return;
+// When sharing, claim the first song in publication order. D1 rolls back the
+// entire batch on error. Always allow the original share alone as a fallback.
+export async function deliver(env, id, track = null, share = null) {
+  if (!enabled(env, track ? 'FIRST_COMMENT' : 'WELCOME')) return share?.run();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const statement = track
         ? env.DB.prepare(`INSERT OR IGNORE INTO ambassador_events(member,kind,track,variant,at,withdrawn)
             SELECT u.id,'first',t.id,abs(random()%2),?2,CASE WHEN t.barvis_off=0 AND ${eligible} AND ${unmuted} THEN 0 ELSE 1 END
-            FROM users u JOIN tracks t ON t.user_id=u.id WHERE u.id=?1 AND t.id=?3 AND t.ambassador_first=1 AND ${publicSong}`).bind(id, now(env), track)
+            FROM users u JOIN tracks t ON t.user_id=u.id WHERE u.id=?1 AND t.id=?3 AND ${publicSong}`).bind(id, now(env), track)
         : env.DB.prepare(`INSERT OR IGNORE INTO ambassador_events(member,kind,variant,at)
             SELECT u.id,'welcome',abs(random()%2)+CASE WHEN here_for='listen' THEN 2 ELSE 0 END,?2
             FROM users u WHERE u.id=?1 AND ${eligible} AND u.dm_from='requests'`).bind(id, now(env));
+      if (share) return (await env.DB.batch([share, statement]))[0];
       await statement.run();
       return;
     } catch { if (attempt) console.warn('BARVIS delivery unavailable'); }
   }
+  return share?.run();
 }
 
 export async function profile(env, user) {

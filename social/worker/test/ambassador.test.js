@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world, keyOf } from './harness.js';
+import { FakeD1 } from "./fakes.js";
 import { deliver } from '../src/ambassador.js';
 
 const flags = { BARVIS_AMBASSADOR:'1', BARVIS_WELCOME:'1', BARVIS_FIRST_COMMENT:'1', BARVIS_POSTS:'1' };
@@ -86,7 +87,6 @@ test('delivery failure cannot abort signup or sharing', async () => {
   assert.equal(count(w),0);
 });
 
-import { FakeD1 } from './fakes.js';
 
 test('populated migration keeps owner, credits and historical publication tombstone', () => {
   const {db} = new FakeD1((file,sql) => {
@@ -103,16 +103,46 @@ test('two public shares race, one marker and matching greeting', async () => {
   w.env.DB.far=true;
   const results = await Promise.all(ids.map(id=>w.put('/v1/tracks/'+id+'/share',u,{})));
   assert.deepEqual(results.map(r=>r.status),[200,200]);
-  assert.equal(w.sql("SELECT track FROM ambassador_events WHERE kind='first'").track,
-    w.sql('SELECT id FROM tracks WHERE ambassador_first=1').id);
+  const first = w.sql("SELECT track FROM ambassador_events WHERE kind='first'").track;
+  assert.ok(ids.includes(first));
+  const lists = await Promise.all(ids.map(id=>w.get('/v1/tracks/'+id+'/comments',u)));
+  assert.deepEqual(lists.flatMap(r=>r.body.comments.map(c=>c.id)),['welcome_'+first]);
   assert.equal(count(w),2);
 });
 
 test('non-public or excluded material never produces a comment', async () => {
   const w = world(flags), u = await w.user('artist'), id = await w.track(u);
   for (const change of ["kind='photo'","kind='song',battle_only=1","battle_only=0,is_calibration=1","is_calibration=0,shared=0"]) {
-    w.env.DB.db.exec("UPDATE tracks SET ambassador_first=1,shared=1,"+change);
+    w.env.DB.db.exec("UPDATE tracks SET shared=1,"+change);
     await deliver(w.env,u.id,id);
     assert.equal(count(w),1);
   }
+});
+
+test('missing optional tables cannot break owner bootstrap or publication', async () => {
+  const w = world(flags);
+  w.env.DB.db.exec('DROP TABLE ambassador_events');
+  const owner = await w.user('owner'), id = await w.track(owner);
+  assert.equal(w.sql('SELECT owner FROM users').owner,1);
+  assert.equal((await w.put('/v1/tracks/'+id+'/share',owner,{})).status,200);
+});
+
+test('blocked, muted, unknown and opted-out viewers cannot read first comments', async () => {
+  const w = world(flags), u = await w.user('artist'), v = await w.user('viewer');
+  const path = '/v1/tracks/'+await w.track(u);
+  await w.put(path+'/share',u,{});
+  const comments = async () => (await w.get(path+'/comments',v)).body.comments;
+  assert.equal((await comments()).length,1);
+  await w.put(thread+'/mute',v,{});
+  assert.deepEqual(await comments(),[]);
+  await w.del(thread+'/mute',v);
+  await w.put(profile+'/block',v,{});
+  assert.equal((await w.get(profile,v)).status,404);
+  await w.del(profile+'/block',v);
+  for (const update of ["age_band='unknown'","age_band='adult',barvis_off=1"]) {
+    w.env.DB.db.prepare('UPDATE users SET '+update+' WHERE id=?').run(v.id);
+    assert.deepEqual(await comments(),[]);
+  }
+  w.env.DB.db.exec('UPDATE users SET barvis_off=0; UPDATE tracks SET barvis_off=1');
+  assert.deepEqual(await comments(),[]);
 });

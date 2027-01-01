@@ -118,7 +118,7 @@ export async function profileOf(env, id, viewerId) {
     out.othersMaySend = !u.no_sends;
     out.suggestMe = !u.no_fits;
     out.hereFor = u.here_for;
-    if (u.owner && await ambassador.allowed(env,u,'POSTS')) out.canPostAsBarvis = true;
+    if (u.owner && await ambassador.allowed(env,u,'POSTS').catch(() => false)) out.canPostAsBarvis = true;
     out.messagesFrom = u.dm_from;
     out.storageUsed = await userBytes(env, id);
     out.storageLimit = storageLimit(env, u);

@@ -25,17 +25,9 @@ export async function setShared(request, env, id, on) {
   const user = await requireUser(request, env);
   await body(request);
   const visible = on ? "AND status = 'live' AND battle_only = 0 AND is_calibration = 0 AND audio_key IS NOT NULL" : '';
-  const write = (mark = '') => env.DB.prepare(`UPDATE tracks SET shared = ? ${mark}
-    WHERE id = ? AND user_id = ? AND kind = 'song' ${visible}`).bind(on ? 1 : 0, id, user.id).run();
-  // Resolve races in publication order even when delivery finishes out of order.
-  // A missing migration or failed marker must never block the artist's share.
-  const r = on && ambassador.enabled(env, 'FIRST_COMMENT')
-    ? await write(`, ambassador_first = CASE WHEN shared=0 AND NOT EXISTS
-        (SELECT 1 FROM tracks previous WHERE previous.user_id=tracks.user_id AND previous.ambassador_first=1)
-        THEN 1 ELSE ambassador_first END`).catch(() => write())
-    : await write();
+  const write = env.DB.prepare(`UPDATE tracks SET shared = ? WHERE id = ? AND user_id = ? AND kind = 'song' ${visible}`).bind(on ? 1 : 0, id, user.id);
+  const r = on ? await ambassador.deliver(env, user.id, id, write) : await write.run();
   if (!r.meta.changes) fail(404, 'no_track');
-  if (on) await ambassador.deliver(env, user.id, id);
   return json({ track: await trackView(env, id, user.id) });
 }
 

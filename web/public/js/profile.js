@@ -3,7 +3,7 @@ import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, label, ago, month, count, compact } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Empty, Ready, Words, Labeled, Input, MenuRow, MoreMenu, Tile, Tiles, Face, Emblem, Name, Tag, PicturePick, act, colorsOf } from './look.js';
 import { SongRow, BattleRow, PersonRow, PlaylistRow, FollowButton, BATTLE, FEAT, LILAC, PINK } from './cards.js';
-import { trackMenu, personMenu, newPlaylist, shareProfile } from './actions.js';
+import { askBlock, trackMenu, personMenu, newPlaylist, shareProfile } from './actions.js';
 import { Shield } from './tools.js';
 import { MixList } from './post.js';
 import { TitleTags } from './title.js';
@@ -29,6 +29,10 @@ export function ProfilePage({ id }) {
   if (mine) return html`<${PersonPage} p=${session.me} mine back again=${session.refreshMe}/>`;
   const p = load.value;
   if (!p) return html`<${Page} title=${`@${id}`}><${Scroll}><${Ready} load=${load} big>${() => null}<//><//><//>`;
+  if (p.id === 'system_barvis' && p.system) return html`<${Page} title="@BARVIS" subtitle="Official Deivox assistant">
+    <${Scroll}><${Name} person=${p}/><${Words} text=${p.bio}/>
+    <${Push} text="News" onClick=${() => { session.select('feed'); session.selectFeedSection(3); }}/>
+    <${TextAction} text="Block" onClick=${() => askBlock(p.handle, '@BARVIS', () => session.back())}/><//><//>`;
   return html`<${PersonPage} p=${p} back busy=${load.busy} again=${load.again} actions=${html`<${Shield} type="user" id=${p.id} back=${GLASS}/><${MoreMenu} items=${personMenu(p)} back=${GLASS}/>`}/>`;
 }
 function PersonPage({ p, mine, back, busy, again, actions }) {
