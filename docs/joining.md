@@ -1,6 +1,6 @@
 # Joining Deivox: Google, email or a username
 
-January 1, 2027. Ported to `deepseek/beta8-registration-recovery` from `claude/teens-and-join`, whose joins sit on `release/beta8` at 7312f237. Nothing of it is live.
+January 1, 2027. Integrated into `deepseek/beta8-integration-candidate` from `deepseek/beta8-registration-recovery`, which ported it from `claude/teens-and-join`, whose joins sit on `release/beta8` at 7312f237. Nothing of it is live.
 
 `/account` on the website, in the app and in the Windows app (which shows the website's) opens with "Join Deivox". Invitation and referral links go straight to the form.
 
