@@ -24,6 +24,18 @@ object FirstDay : Town("--first-day")
 /** With the safety desk and the quiet pages switched on, which they are nowhere else. */
 object QuietTown : Town("--quiet")
 
+/** Open to everybody, with mail set up: what joining looks like once codes go out by mail. */
+object MailTown : Town() {
+    /** Answers with the last mail. [full]: the day's mail is used up. */
+    fun mail(full: Boolean = false): JSONObject {
+        val c = URL("$url/demo/join").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.outputStream.use { it.write("{\"mail\":true${if (full) ",\"full\":true" else ""}}".toByteArray()) }
+        return JSONObject(c.inputStream.bufferedReader().readText())
+    }
+}
+
 open class Town(private vararg val how: String) {
     private val world: JSONObject by lazy {
         val script = File("../social/worker/demo/serve.js").canonicalFile

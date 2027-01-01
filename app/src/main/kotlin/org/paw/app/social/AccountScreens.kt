@@ -205,7 +205,7 @@ fun AccountScreen(session: SocialSession) {
                 Push("Sign in", { go(Way.In) }, Modifier.fillMaxWidth(), look = Look.Quiet, height = 52.dp)
                 TextAction("Recover your account", { go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally))
             } else if (way == Way.Mail) {
-                MailStep(session, email, { email = it }, mailCode, { mailCode = it }, dateOfBirth, { BirthFields(month, day, year, { month = it }, { day = it }, { year = it }) }, ::byName, { go(Way.In) }, { go(Way.Join, "mail") })
+                MailStep(session, email, { email = it }, mailCode, { mailCode = it }, dateOfBirth, { BirthFields(month, day, year, { month = it }, { day = it }, { year = it }) }, ::byName, { go(Way.In) }, { go(Way.Join) }, { go(Way.Join, "mail") })
                 TextAction("Back", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally))
             } else {
             Text(when (way) { Way.Join -> if (hereFor == "listen") "Hear new artists first" else "Get heard by people who write too"; Way.In -> "Good to see you"; else -> "Get back in" }, style = Type.h1)
@@ -291,17 +291,18 @@ private fun BirthFields(month: String, day: String, year: String, onMonth: (Stri
 @Composable
 private fun MailStep(
     session: SocialSession, email: String, onEmail: (String) -> Unit, code: String, onCode: (String) -> Unit, dateOfBirth: String, birth: @Composable () -> Unit,
-    young: (ApiException) -> Boolean, taken: () -> Unit, done: () -> Unit,
+    young: (ApiException) -> Boolean, taken: () -> Unit, byName: () -> Unit, done: () -> Unit,
 ) {
     var sent by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
     var has by remember { mutableStateOf(false) }
+    var full by remember { mutableStateOf(false) }
     val address = email.trim().lowercase()
     fun run(block: suspend () -> Unit) {
-        busy = true; wrong = null; has = false
+        busy = true; wrong = null; has = false; full = false
         session.scope.launch {
-            try { block() } catch (e: ApiException) { if (!young(e)) { has = e.code == "email_taken"; wrong = authFailure(Way.Mail, e) } } catch (e: IOException) { wrong = authFailure(Way.Mail, e) } finally { busy = false }
+            try { block() } catch (e: ApiException) { if (!young(e)) { has = e.code == "email_taken"; full = e.code == "mail_full"; wrong = authFailure(Way.Mail, e) } } catch (e: IOException) { wrong = authFailure(Way.Mail, e) } finally { busy = false }
         }
     }
     val send = { run { session.api.post("/v1/email/start", "email" to address, "dateOfBirth" to dateOfBirth); onCode(""); sent = true } }
@@ -310,11 +311,12 @@ private fun MailStep(
         Text("We sent six digits to $address. They work for 15 minutes. The mail can land in your spam folder.", style = Type.body)
         Labeled("Six digits from the mail", code, { x -> onCode(x.filter(Char::isDigit)) }, maxLength = 6, type = KeyboardType.Number)
     } else {
-        Labeled("Email", email, onEmail, maxLength = 254, type = KeyboardType.Email)
+        Labeled("Email", email, onEmail, "you@example.com", maxLength = 254, type = KeyboardType.Email)
         birth()
     }
     SignupError(wrong)
     if (has) Push("Sign in", taken, Modifier.fillMaxWidth(), look = Look.Quiet)
+    if (full) Push("Join with a username", byName, Modifier.fillMaxWidth(), height = 52.dp)
     if (sent) {
         Push("Next", { run { session.api.post("/v1/email/check", "email" to address, "emailCode" to code); done() } }, Modifier.fillMaxWidth(), enabled = !busy && code.length == 6, height = 52.dp)
         TextAction("Send a new one", { if (!busy) send() })

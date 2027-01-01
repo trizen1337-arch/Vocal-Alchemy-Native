@@ -103,10 +103,30 @@ try {
   await m.box('Six digits from the mail').fill(six === '000000' ? '000001' : '000000'); await m.tap('Next'); await m.getByText("That code isn't right").waitFor();
   await m.box('Six digits from the mail').fill(six); await m.tap('Next');
   await m.getByText('new@one.test is yours').or(m.getByText('New@One.test is yours')).waitFor(); await m.shot('d-mail-form');
-  await m.box('Handle').fill('by_mail'); await m.box('Password').fill(PASS); await m.box('Confirm password').fill(PASS); await m.tap('Join'); await m.say('Write this down'); await m.tap('I have it somewhere safe');
+  await m.box('Handle').fill('by_mail'); await m.box('Password').fill(PASS); await m.box('Confirm password').fill(PASS); await m.tap('Join'); await m.say('Write this down'); const kept = await m.locator('.codebox').innerText(); await m.tap('I have it somewhere safe');
   const n = await phone();
   await n.goto(`${town.url}/account`); await n.tap('Sign in'); await n.box('Handle or email').fill('new@one.test'); await n.box('Password').fill(PASS); await n.tap('Sign in');
   await n.is('by_mail');
+
+  // Getting back in ends that, says so, and turns it on again for whoever says the address is theirs.
+  const back = async (q, code, pass) => {
+    await q.goto(`${town.url}/account`); await q.tap('Recover your account'); await q.say('Get back in');
+    await q.box('Handle').fill('by_mail'); await q.box('Code').fill(code); await q.box('New password').fill(pass); await q.box('Confirm password').fill(pass); await q.tap('Set the password and sign in'); await q.say('Write this down');
+  };
+  const NEXT = 'five other words in here', o = await phone(); await back(o, kept, NEXT);
+  await o.getByText('Signing in with new@one.test is off now').waitFor(); await o.shot('e-email-off');
+  assert.ok(!(await o.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes(NEXT), 'the password is never stored');
+  await o.tap('Turn email sign-in back on'); await o.getByText('You can sign in with new@one.test and your new password.').waitFor(); await o.shot('f-email-on'); await o.tap('I have it somewhere safe');
+  const l = await phone();
+  await l.goto(`${town.url}/account`); await l.tap('Sign in'); await l.box('Handle or email').fill('new@one.test'); await l.box('Password').fill(NEXT); await l.tap('Sign in'); await l.is('by_mail');
+
+  // The day's mail is used up: a username works, and the birthday typed stays.
+  await demo('/demo/join', { mail: true, full: true });
+  const u = await phone();
+  await u.goto(`${town.url}/account`); await u.tap('Continue with email'); await u.box('Email').fill('late@one.test'); await u.box('Date of birth').fill('04/27/1992'); await u.tap('Send me a code');
+  await u.getByText('No more codes can go out by mail today').waitFor(); await u.shot('g-mail-full'); await u.tap('Join with a username');
+  assert.equal(await u.box('Date of birth').inputValue(), '04/27/1992'); assert.equal(await u.getByText('is yours. You can sign in with it').count(), 0);
+  await u.box('Handle').fill('came_late'); await u.box('Password').fill(PASS); await u.box('Confirm password').fill(PASS); await u.tap('Join'); await u.say('Write this down'); await u.tap('I have it somewhere safe'); await u.is('came_late');
   assert.deepEqual(errors, []);
   console.log(`${kind}: every way in works`);
   } catch (e) { for (const [i, p] of open.entries()) if (out) await p.screenshot({ path: `${out}/web-ways-stopped-${i}-${kind}.png` }).catch(() => {}); throw e; }

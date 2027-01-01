@@ -36,4 +36,6 @@ Left out: Google's "G" on the button. Google's rules want their own drawing of i
 
 `youth-checks.yml` runs the joining checks on `claude/beta8-join`; the full run of everything waits for Barvis V3.
 
-**Before mail is switched on:** nothing limits all code mails together, only each address (5 a day) and each connection. And somebody who joined by email and then uses the recovery code signs in by handle until they switch email on again in Settings, which no screen tells them.
+**How many mails:** five a day for an address, and all codes together `CODE_MAILS_A_DAY` in 24 hours (a plain variable on the server; 50 where it isn't set or isn't a whole number, 0 sends none). Cloudflare's paid plan includes 3,000 mails a month for the whole account, so 50 a day stays inside that. Past it the page says so and leads to joining with a username.
+
+**After the recovery code or a team's reset code** signing in by email is off, because whoever had the account may know that way in. The screen with the new recovery code says so and offers to turn it on again for the address it names, with the password just typed. It isn't done by itself: only the person can say whether the address is theirs.

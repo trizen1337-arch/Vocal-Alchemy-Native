@@ -99,7 +99,7 @@ export function AccountScreen({ params }) {
     <p class="small mid">Already a member?</p><${Push} className="tall" look="quiet" text="Sign in" onClick=${() => to('in')}/><${TextAction} className="middle" text="Recover your account" onClick=${() => to('back')}/>
     ${ages?.shelf && html`<${TextAction} className="middle" text="Hear songs without an account" onClick=${() => session.open('/shelf')}/>`}
     ${links}</div><//></div>`;
-  if (way === 'mail') return html`<div class="page account"><${Scroll}><div class="accountform"><${Wordmark} width=${150}/><${MailStep} f=${f} on=${on} taken=${() => to('in')} young=${byName} done=${() => to('join', 'mail')}/>
+  if (way === 'mail') return html`<div class="page account"><${Scroll}><div class="accountform"><${Wordmark} width=${150}/><${MailStep} f=${f} on=${on} taken=${() => to('in')} young=${byName} byName=${() => to('join')} done=${() => to('join', 'mail')}/>
     <${TextAction} className="middle" text="Back" onClick=${() => to('pick')}/>${links}</div><//></div>`;
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? (f.hereFor === 'listen' ? 'Hear new artists first' : 'Get heard by people who write too') : into ? 'Good to see you' : 'Get back in'}</h1>
@@ -155,17 +155,17 @@ function Birthday({ value, onInput, error }) {
     onInput=${(v) => { setText(v); onInput(typedDay(v).day); }}/>`;
 }
 /** An address and a birthday, then the code from the mail. The birthday comes first because under 18 no address is kept (emailJoin.js on the server). */
-function MailStep({ f, on, done, taken, young }) {
+function MailStep({ f, on, done, taken, young, byName }) {
   const [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null), email = f.email.trim().toLowerCase();
-  const go = (block) => async () => { setBusy(true); setWrong(null); try { await block(); } catch (e) { if (!young(e)) setWrong({ taken: e.code === 'email_taken', message: authMessage(e, 'JOIN') }); } finally { setBusy(false); } };
+  const go = (block) => async () => { setBusy(true); setWrong(null); try { await block(); } catch (e) { if (!young(e)) setWrong({ taken: e.code === 'email_taken', full: e.code === 'mail_full', message: authMessage(e, 'JOIN') }); } finally { setBusy(false); } };
   const send = go(async () => { await api.post('/v1/email/start', { email, dateOfBirth: f.dateOfBirth }); on('mailCode')(''); setSent(true); });
   const check = go(async () => { await api.post('/v1/email/check', { email, emailCode: f.mailCode }); done(); });
   return html`<h1 class="h1">${sent ? 'Look in your mail' : 'Join with your email'}</h1>
     ${sent ? html`<p class="dim">We sent six digits to ${email}. They work for 15 minutes. The mail can land in your spam folder.</p>
       <${Labeled} label="Six digits from the mail" value=${f.mailCode} onInput=${(x) => on('mailCode')(x.replace(/\D/g, ''))} max=${6} mode="numeric" autocomplete="one-time-code"/>`
-    : html`<${Labeled} label="Email" type="email" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
+    : html`<${Labeled} label="Email" type="email" placeholder="you@example.com" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
       <${Birthday} value=${f.dateOfBirth} onInput=${on('dateOfBirth')}/>`}
-    ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}
+    ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}${wrong?.full && html`<${Push} className="tall" text="Join with a username" onClick=${byName}/>`}
     ${sent ? html`<${Push} className="tall" text="Next" disabled=${busy || f.mailCode.length !== 6} onClick=${check}/><${TextAction} className="middle" text="Send a new one" onClick=${busy ? undefined : send}/>`
     : html`<${Push} className="tall" text=${busy ? 'One moment' : 'Send me a code'} disabled=${busy || !f.dateOfBirth || !/^\S+@\S+\.\S+$/.test(email)} onClick=${send}/>`}`;
 }

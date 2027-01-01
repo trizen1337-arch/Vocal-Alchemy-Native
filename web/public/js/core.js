@@ -422,6 +422,7 @@ class Session extends Store {
   // The account --------------------------------------------------------------
 
   keepRecovery(code) {
+    if (!code) this.emailOff = null;
     this.pendingRecovery = code && this.me?.id ? { id: this.me.id, code } : null;
     keep.set('recovery', this.pendingRecovery);
     this.emit();
@@ -474,7 +475,13 @@ class Session extends Store {
     await api.post('/v1/me/confirm', { key });
     await api.put('/v1/me/email', { email, key, emailKey: await emailPasswordKey(email, password) });
   }
-  async claim(handle, password, code) { this.arrive(await api.post('/v1/password/claim', { handle, key: await passwordKey(handle, password), code, device: device() })); }
+  async claim(handle, password, code) {
+    const r = await api.post('/v1/password/claim', { handle, key: await passwordKey(handle, password), code, device: device() });
+    this.arrive(r);
+    this.emailOff = r.emailOff ? { email: r.emailOff, password } : null; this.emit();
+  }
+  /** Getting back in ended signing in by email. Kept with the password just typed only while the recovery code is on the screen, and never stored. */
+  emailOff = null;
   async newPassword(password) {
     const identity = await api.get('/v1/me/identity').catch(error => { if (error.status !== 404) throw error; return null; });
     const email = identity?.emailSignIn ? identity.verifiedEmail : null;

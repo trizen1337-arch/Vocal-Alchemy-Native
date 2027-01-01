@@ -192,7 +192,15 @@ function RulesCard() {
   </dialog>`;
 }
 /** The code that brings an account back, shown once until it is written down. */
-const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/></div></div>`;
+const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/>${session.emailOff && html`<${EmailBack} ...${session.emailOff}/>`}<${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/></div></div>`;
+/** Getting back in turned signing in by email off. It is on again only when whoever it is says that the address is theirs. */
+function EmailBack({ email, password }) {
+  const [on, setOn] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState('');
+  const go = async () => { setBusy(true); setWrong(''); try { await session.enableEmailSignIn(email, password); setOn(true); } catch (e) { setWrong(e.message); } finally { setBusy(false); } };
+  if (on) return html`<p class="small mid" role="status">You can sign in with ${email} and your new password.</p>`;
+  return html`<p class="small mid">Signing in with ${email} is off now, in case somebody else had it. If the address is yours, turn it back on, here or later under Sign-in and safety.</p>
+    ${wrong && html`<p class="wrong" role="alert">${wrong}</p>`}<${Push} text=${busy ? 'One moment' : 'Turn email sign-in back on'} look="quiet" disabled=${busy} onClick=${go}/>`;
+}
 
 // Links inside open here, not as a new page.
 document.addEventListener('click', (e) => {

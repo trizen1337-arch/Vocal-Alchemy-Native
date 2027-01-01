@@ -907,9 +907,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private fun keepRecovery(code: String?) {
         freshRecoveryCode = code
+        if (code == null) emailOff = null
         prefs.edit().apply { if (code == null) remove(KEY_RECOVERY) else putString(KEY_RECOVERY, code) }.apply()
     }
     fun recoveryWritten() = keepRecovery(null)
+    /** Getting back in ended signing in by email: the address and the password just typed, while the recovery code is on the screen. Never stored. */
+    var emailOff: Pair<String, String>? by mutableStateOf(null)
+        private set
 
     private fun arrive(r: JSONObject) {
         pendingReferral = null
@@ -981,7 +985,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         api.post("/v1/me/confirm", "key" to key)
         api.put("/v1/me/email", "email" to email, "key" to key, "emailKey" to PasswordKey.forEmail(email, password))
     }
-    suspend fun claim(handle: String, password: String, code: String) = arrive(api.claim(handle, PasswordKey.of(handle, password), code, device))
+    suspend fun claim(handle: String, password: String, code: String) {
+        val r = api.claim(handle, PasswordKey.of(handle, password), code, device)
+        arrive(r)
+        emailOff = r.str("emailOff")?.let { it to password }
+    }
     suspend fun newPassword(password: String) {
         val h = me?.handle ?: return
         // The first one an account gets comes with a recovery code to write down.
