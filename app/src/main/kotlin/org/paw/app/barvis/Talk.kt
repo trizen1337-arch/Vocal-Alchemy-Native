@@ -3,8 +3,15 @@ package org.paw.app.barvis
 // What stands on the card for a line, the same on the phone and on the website:
 // the words, and what the buttons under them do. The screens only draw it.
 
-/** A button under an answer: it does [steps], or explains [how]. */
-class Choice(val label: String, val steps: List<Step> = emptyList(), val how: HowTo? = null, val main: Boolean = false)
+/** A button under an answer: it does [steps], explains [how], or opens a [tutorial] / [guide]. */
+class Choice(
+    val label: String,
+    val steps: List<Step> = emptyList(),
+    val how: HowTo? = null,
+    val main: Boolean = false,
+    val tutorial: String? = null,
+    val guide: String? = null,
+)
 
 /** An answer. With [go] there is nothing to read: it is done, and the card closes. */
 class Reply(
@@ -16,6 +23,8 @@ class Reply(
     val examples: Boolean = false,
     /** What he took the line for, in the ids of Acts.kt and HowTo.kt. */
     val took: String,
+    val tutorial: String? = null,
+    val guide: String? = null,
 )
 
 /** The next thing worth doing, from what is in the song or in the studio: why, and one or two ways to do it. */
@@ -41,7 +50,8 @@ private const val WINDOWS_PLUGINS =
 private const val DIDNT_GET = "I didn't get that. Say it another way, or try one of these."
 
 /** Answers [line]. [next] is asked for only when somebody wants to know what to do now. */
-fun Barvis.reply(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false): Reply {
+fun Barvis.reply(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false, lessonsOpen: Boolean = true): Reply {
+    if (!taking) Tutorials.reply(line, lessonsOpen)?.let { return it }
     // The trained ear can otherwise rank generic Effects or unrelated help
     // above the explicit format, especially in questions.
     val h = if (vstFormat.containsMatchIn(line)) Heard.No(Cannot.Plugins) else hear(line, where, names)
@@ -162,7 +172,7 @@ private val studioRequest = Regex("""(?:open|launch|take me to|pull up) (?:the )
 private val feedRequest = Regex("""(?:open|show me|pull up|take me to) (?:the |my )?(?:feed|feet)""", RegexOption.IGNORE_CASE)
 
 /** Speech has no reliable cross-provider confidence scale. Preview every action. */
-fun Barvis.spoken(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false): Reply {
+fun Barvis.spoken(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false, lessonsOpen: Boolean = true): Reply {
     val request = line.trim().replaceFirst(leadIn, "").trimEnd('.', ',', '!', '?')
     if (negated.containsMatchIn(request) || request.isBlank()) {
         return Reply("Please say or type one action you want me to take.", took = "nothing")
@@ -172,7 +182,7 @@ fun Barvis.spoken(line: String, where: Where, names: Collection<String> = emptyL
         feedRequest.matches(request) -> "open the feed"
         else -> request
     }
-    val answer = reply(command, where, names, next, taking)
+    val answer = reply(command, where, names, next, taking, lessonsOpen)
     if (answer.go.isEmpty()) return answer
     val choice = Heard.Do(answer.go).choice() ?: return Reply(DIDNT_GET, took = "nothing")
     return Reply("Is this what you meant?", buttons = listOf(choice), took = answer.took)

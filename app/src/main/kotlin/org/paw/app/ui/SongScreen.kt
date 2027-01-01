@@ -113,6 +113,9 @@ fun SongScreen(
     onMiss: (Miss) -> Unit = {},
     /** The picture lessons; null while they are off. */
     onLessons: (() -> Unit)? = null,
+    lessonsOpen: Boolean = false,
+    onTutorial: (String) -> Boolean = { false },
+    onGuide: (String) -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { AppPrefs.of(context) }
@@ -255,6 +258,9 @@ fun SongScreen(
                     Where.Song, run = { doSteps(it) }, say = { controller.message = it }, names = names, next = { controller.whatNext() },
                     taking = { controller.taking }, send = onMiss, ears = ears,
                     project = controller,
+                    lessonsOpen = lessonsOpen,
+                    openTutorial = onTutorial,
+                    openGuide = onGuide,
                     guard = {
                         val before = controller.song
                         val track = controller.selectedTrack

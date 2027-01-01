@@ -10,13 +10,18 @@ import { SheetBody, Push, IconButton, Input, cx } from './look.js';
 import { studio } from './door.js';
 import { ears, askDevice, locales } from './ears.js';
 import { keepProblem } from './team.js';
+import { lessonsOn, knowLessons } from './lessons.js';
 
 let him = null;
 /** He is fetched when he is first asked, so whoever never does pays nothing. */
 export const load = () => (him ||= (async () => {
   const { id } = await (await fetch('/studio/build.json')).json(), at = `/studio/v/${id}/`;
-  const [, table] = await Promise.all([import(`${at}barvis.js`), fetch(`${at}ear.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]);
-  return globalThis.deivoxBarvis(table && new Int8Array(table));
+  const [, table] = await Promise.all([
+    import(`${at}barvis.js`),
+    fetch(`${at}ear.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
+    knowLessons().catch(() => null),
+  ]);
+  return globalThis.deivoxBarvis(table && new Int8Array(table), lessonsOn());
 })().catch((e) => { him = null; throw e; }));
 
 // The doors ---------------------------------------------------------------------
@@ -90,6 +95,19 @@ export async function goOn(packed) { const b = await load(), d = await run(b.unp
 /** A line he got wrong, on its way to whoever runs Deivox. They said yes to it. */
 export const missed = (m) => keepProblem(m);
 
+/** Opens a lesson or the guided first recording. Never advertises a switched-off lesson. */
+async function openTutorial(id, kind = 'tutorial') {
+  if (kind === 'guide' || id === 'first_recording') {
+    const { default: studio } = await import('./studio/studio.js');
+    try { return await studio.openGuide(id); } catch { session.say("Studio couldn't open. Check your connection and try again."); return false; }
+  }
+  if (!lessonsOn()) { session.say("That tutorial isn't switched on in this build."); return false; }
+  const lesson = /^lesson_(.+)$/.exec(id)?.[1];
+  if (!lesson) return false;
+  session.open(`/lessons/${encodeURIComponent(lesson)}`);
+  return true;
+}
+
 // The card -------------------------------------------------------------------------
 
 let last = null;
@@ -108,6 +126,16 @@ export function BarvisCard({ close, listening = false, how = null }) {
   useEffect(() => { if (b) { if (how) setReply(b.explain(how)); else if (listening && ears.here) listen(); else box.current?.querySelector('input')?.focus(); } }, [b]);
   const done = (d) => { if (d.not) { setTrouble(d.not); setReply(null); } else { close(); if (d.say) session.say(d.say); } };
   const act = async (steps) => done(await run(steps));
+  const tutorial = async (id, kind) => {
+    if (await openTutorial(id, kind)) close();
+    else setTrouble(kind === 'guide' ? "That guide isn't available here." : "That tutorial isn't available here.");
+  };
+  const choose = (c) => {
+    if (c.tutorial) tutorial(c.tutorial, 'tutorial');
+    else if (c.guide) tutorial(c.guide, 'guide');
+    else if (c.how) setReply(b.explain(c.how));
+    else act(c.steps);
+  };
   const ask = (line, speech = false) => {
     if (!line.trim() || !b) return;
     setTrouble(null); setMiss(null); setThanks(false);
@@ -118,7 +146,9 @@ export function BarvisCard({ close, listening = false, how = null }) {
     }
     const r = speech ? b.spoken(line, names, newest) : b.reply(line, 'app', names, newest, false);
     last = { line: line.trim(), took: r.took };
-    if (r.go.length) act(r.go); else setReply(r);
+    if (r.tutorial) tutorial(r.tutorial, 'tutorial');
+    else if (r.guide) tutorial(r.guide, 'guide');
+    else if (r.go.length) act(r.go); else setReply(r);
   };
   const listen = () => {
     player.stop(); setHeard([]); setWords(''); setReply(null); setTrouble(null); setMiss(null); setLit(true);
@@ -141,7 +171,7 @@ export function BarvisCard({ close, listening = false, how = null }) {
     ${lit && ears.note && html`<p class="small">${ears.note}</p>`}
     ${trouble && html`<p class="barvissaid">${trouble}</p>`}
     ${reply && html`${reply.title && html`<p class="title">${reply.title}</p>`}<p class="barvissaid">${reply.text}</p>
-      <div class="barvisways">${reply.buttons.map((c) => html`<${Push} key=${c.label} text=${c.label} look=${c.main ? 'main' : 'quiet'} onClick=${() => (c.how ? setReply(b.explain(c.how)) : act(c.steps))}/>`)}</div>`}
+      <div class="barvisways">${reply.buttons.map((c) => html`<${Push} key=${c.label} text=${c.label} look=${c.main ? 'main' : 'quiet'} onClick=${() => choose(c)}/>`)}</div>`}
     ${!lit && words.trim() && !reply && html`<${Push} text="Ask Barvis" onClick=${() => ask(words, heard.length > 0)}/>`}
     ${!lit && ears.here && html`<div class="barvistry">
       <label class="small">Speech <select class="chip" aria-label="English speech region" value=${language}

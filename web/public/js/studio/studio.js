@@ -1,5 +1,6 @@
 // What the rest of the site asks of the studio.
 import { room, start, toNote } from './room.js';
+import { session } from '../core.js';
 
 const say = (goal) => goal || null;
 export default {
@@ -40,6 +41,8 @@ export default {
   /** "Make a beat". */
   async makeBeat() { await start(); room.controls.makeBeat(); },
   async settings() { await start(); room.controls.settings(); },
+  /** The guided first recording, over the Studio. */
+  async openGuide(id) { await start(); session.select('studio'); return room.controls.openGuide(id); },
   /** Opens a song by name, or the newest; false when there is none like it. [then] is done in it once it is open. */
   async openSong(name, then) { await start(); if (then) room.controls.later(then); const there = room.controls.openSong(name); if (!there && then) room.controls.later(''); return there; },
   /** Does these steps in the song that opens next. */

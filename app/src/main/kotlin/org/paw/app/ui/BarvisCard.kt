@@ -76,6 +76,12 @@ class BarvisHost(
     val ears: Ears? = null,
     val project: Any? = null,
     val guard: () -> (() -> Boolean) = { { true } },
+    /** Whether the default-off picture lessons are switched on here. */
+    val lessonsOpen: Boolean = false,
+    /** Opens a registered tutorial; false when it is unavailable in this place. */
+    val openTutorial: (String) -> Boolean = { false },
+    /** Opens the first-recording guide; false when the studio cannot show it. */
+    val openGuide: (String) -> Boolean = { false },
 )
 
 /** [listening] starts with the microphone lit, [how] with that answer on it. */
@@ -132,11 +138,16 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         if (lit || line.isBlank() || barvis == null) return
         trouble = null; miss = null; thanks = false
         if (!speech) { heard = emptyList(); current = host.guard() }
-        val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking())
-            else barvis.reply(line, host.where, host.names, host.next, host.taking())
+        val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking(), host.lessonsOpen)
+            else barvis.reply(line, host.where, host.names, host.next, host.taking(), host.lessonsOpen)
         request = line
         BarvisHome.last = Miss(line.trim(), host.where, r.took)
-        if (r.go.isNotEmpty()) run(r.go) else {
+        if (r.tutorial != null && host.openTutorial(r.tutorial)) { onClose(); return }
+        if (r.guide != null && host.openGuide(r.guide)) { onClose(); return }
+        if (r.tutorial != null || r.guide != null) {
+            trouble = "That tutorial isn't available here."
+            reply = null
+        } else if (r.go.isNotEmpty()) run(r.go, fromAnswer = false) else {
             reply = r
             if (r.took.startsWith("how:") && onMinimize != null) focusManager.clearFocus()
         }
@@ -201,7 +212,16 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         if (r != null) {
             r.title?.let { Text(it, style = NameStyle) }
             Text(r.text, style = text, modifier = Modifier.testTag("barvis-answer"))
-            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap({ run(it, fromAnswer = true) }) { reply = explain(it) } })
+            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = {
+                val t = c.tutorial
+                val g = c.guide
+                when {
+                    t != null -> if (host.openTutorial(t)) onClose() else { trouble = "That tutorial isn't available here."; reply = null }
+                    g != null -> if (host.openGuide(g)) onClose() else { trouble = "That guide isn't available here."; reply = null }
+                    c.how != null -> reply = explain(c.how)
+                    else -> run(c.steps, fromAnswer = true)
+                }
+            })
         }
         if (!lit && (r?.examples == true || r == null && trouble == null)) Examples(host.where) { words = it; ask(it) }
         if (!lit && words.isNotBlank() && r == null) AppButton("Ask Barvis", { ask(words, heard.isNotEmpty()) })
@@ -231,8 +251,6 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         }
     }
 }
-
-private fun Choice.tap(run: (List<Step>) -> Unit, show: (org.paw.app.barvis.HowTo) -> Unit) { val h = how; if (h != null) show(h) else run(steps) }
 
 @Composable
 private fun Examples(where: Where, onPick: (String) -> Unit) {

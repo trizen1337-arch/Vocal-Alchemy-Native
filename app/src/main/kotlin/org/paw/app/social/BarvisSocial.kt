@@ -20,7 +20,10 @@ import org.paw.app.ui.BarvisHost
 fun SocialSession.askBarvis(listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) = show { close ->
     val people = barvisNames()
     BarvisCard(
-        BarvisHost(Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears),
+        BarvisHost(
+            Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears,
+            lessonsOpen = lessonsAvailable(), openTutorial = ::openTutorial, openGuide = ::openGuide,
+        ),
         onClose = close, listening = listening, how = how,
     )
 }

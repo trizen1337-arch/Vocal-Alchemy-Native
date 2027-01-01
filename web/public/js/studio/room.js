@@ -199,7 +199,7 @@ export const page = {
   tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
   seenFault: () => keep.set('fault', null),
   credits: () => session.open('/credits'),
-  lessonsOn: () => lessonsOn(), lessons: () => session.open('/lessons'),
+  lessonsOn: () => lessonsOn(), lessons: () => session.open('/lessons'), lesson: (id) => session.open(`/lessons/${encodeURIComponent(id)}`),
   // Barvis inside a song: what he can't do there, and what he needs of the page.
   barvis: (steps) => { gone().then(() => import('../barvis.js')).then((b) => b.goOn(steps)); },
   names: () => session.barvisNames || [],
