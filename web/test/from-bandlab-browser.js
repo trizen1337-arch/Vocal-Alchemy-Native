@@ -15,7 +15,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 844 }, deviceScaleFactor: 2 }), wrong = [];
     page.on('pageerror', (e) => wrong.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
     await page.goto(`${on.url}/from-bandlab`); await page.evaluate(() => document.fonts.ready.then(() => 0));
-    if (into) await page.screenshot({ path: `${into}/${name}.png`, fullPage: true });
+    if (into) await page.screenshot({ path: `${into}/web-${name}.png`, fullPage: true });
     assert.deepEqual(wrong, [], name);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: wider than the screen`);
     assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.status === 'loaded') && document.images[0].naturalWidth > 0), `${name}: lettering and mark`);
