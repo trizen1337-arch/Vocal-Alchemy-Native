@@ -25,7 +25,7 @@ class SocialLessonSnapshots : SnapshotBase() {
         assertFalse("off until the owner says so", lessons.on)
         assertEquals(lessons.all.map { it.id }.distinct(), (1..lessons.all.size).map { "$it" })
         val pictures = lessons.all.flatMap { l -> l.steps.map { it.picture } }
-        assertEquals(pictures.toSet(), phone.assets.list("lessons")!!.toSet() - setOf("lessons.json", "young.json", "young"))
+        assertEquals(pictures.toSet(), phone.assets.list("lessons")!!.filter { Regex("\\d+-\\d+\\.webp").matches(it) }.toSet())
         assertEquals(pictures.size, pictures.toSet().size)
         for (p in pictures) assertNotNull(p, phone.assets.open("lessons/$p").use { BitmapFactory.decodeStream(it) })
         val words = lessons.all.flatMap { l -> listOf(l.title, l.about) + l.steps.flatMap { listOfNotNull(it.say, it.more) } }
