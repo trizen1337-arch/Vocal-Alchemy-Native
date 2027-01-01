@@ -6,13 +6,16 @@ on:
     paths: ['.github/workflows/ways.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   again:
     strategy:
       fail-fast: false
       matrix:
-        ref: [2b04ec193bc8ff0ef95b1a1b777a36255a6fe054, 7877d84a7df1a41085b816be0695868e4bc54267]
-        n: [1, 2]
+        include:
+          - { what: with the panel, ref: 7877d84a7df1a41085b816be0695868e4bc54267, studio: '53176203528' }
+          - { what: without, ref: 2b04ec193bc8ff0ef95b1a1b777a36255a6fe054, studio: '53171843661' }
+          - { what: without but its studio, ref: 2b04ec193bc8ff0ef95b1a1b777a36255a6fe054, studio: '53176203528' }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -22,10 +25,12 @@ jobs:
         with: { path: mine, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: site/web/public/studio, run-id: '${{ matrix.studio }}', github-token: '${{ github.token }}' }
       - working-directory: site/web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps webkit
       - working-directory: site/web
         shell: bash
         run: |
           python3 ../../mine/tutorial/ways_patch.py
-          mkdir -p /tmp/look; for i in 1 2 3 4 5 6; do node --no-warnings test/ways-in-browser.js webkit /tmp/look > /tmp/o 2>&1 && echo "ROUND $i fine" || { echo "ROUND $i failed"; grep -E "Error" /tmp/o | head -3; }; grep -E "^WRONG|build.json|assets.json" /tmp/o | sort | uniq -c | head -12 || true; done
+          mkdir -p /tmp/look; for i in 1 2 3 4 5 6; do node --no-warnings test/ways-in-browser.js webkit /tmp/look > /tmp/o 2>&1 && echo "ROUND $i fine" || { echo "ROUND $i failed"; grep -E "Error" /tmp/o | head -3; }; grep -E "^WRONG" /tmp/o | cut -c1-700 | head -5 || true; done
