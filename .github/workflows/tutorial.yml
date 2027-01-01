@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: false
 env:
   # Beta 7 candidate, final code, and the website check that built its studio (kept 14 days).
-  REF: f8fdf15b
-  STUDIO_RUN: '53057939462'
+  REF: f606b60f22b91d85af345484b8896fb3eb68b9ef
+  STUDIO_RUN: '53070368243'
 jobs:
   plan:
     runs-on: ubuntu-24.04

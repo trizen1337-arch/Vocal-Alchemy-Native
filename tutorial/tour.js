@@ -97,7 +97,7 @@ const PARTS = {
     await step('Headphones on. Tap the red button.', null, S.red, { after: 1500 });
     await step('Tap Record and go!', 'The beat starts. Everything you sing or say is recorded.', S.dnd, { after: 9000 });
 await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2500 });
-    await step('Go back to the start, then press play.', 'Not happy? Retake records it again right away.', [S.start, S.play], { before: 0, act: async () => { await tap(143, 829, 700); await tap(269, 829, 2500); await tap(269, 829, 900); } });
+    await step('Go back to the start, then press play.', 'Not happy? Tap Retake to record it again.', [S.start, S.play], { before: 0, act: async () => { await tap(143, 829, 700); await tap(269, 829, 2500); await tap(269, 829, 900); } });
   },
   async voice() {
     lesson('3', 'Make your voice sound good', 'You are still in your song. Nothing here can break it.');
@@ -187,15 +187,12 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
   },
   async walk() {
     lesson('x', 'spots', '');
-    await home(); await nav.studio.click(); await ready(); await wait(800);
-    await step('empty', null, [12, 232, 388, 480], { act: async () => { await tap(305, 770, 900); } });
-    await step('names', null, [136, 582, 260, 156], { act: async () => { await tap(240, 612, 4500); } });
-    await step('beat', null, [302, 118, 100, 46], { act: async () => {} });
-    await step('glyphs', null, [[104, 2, 204, 52], [276, 741, 132, 46]], { act: async () => {} });
+    await page.goto(town.url + '/'); await ready(); await peek('w-out', 800);
+    await home(); await nav.studio.click(); await ready(); await peek('w-in', 2500);
+    await tap(206, 480, 4500); await peek('w-third'); await tap(20, 28, 2500); await peek('w-list');
     await page.goto(town.url + '/beats'); await wait(2000); await vis(page.locator('.beatrow a')).click(); await wait(1500); await btn('Record on it').click(); await inStudio();
-    await step('notices', null, [[10, 596, 392, 80], [2, 684, 408, 46]], { act: async () => { await tap(206, 829, 1500); } });
-    await step('dnd', null, [44, 300, 322, 270], { act: async () => { await tap(206, 523, 6000); await tap(206, 829, 2500); } });
-    await step('retake', null, [[146, 737, 62, 54], [212, 737, 62, 54]], { act: null });
+    await tap(206, 829, 1500); await tap(206, 523, 6000); await peek('w-going', 0); await tap(206, 829, 2500); await peek('w-take');
+    await tap(244, 764, 1200); await peek('w-ask');
   },
   async bandlab() {
     lesson('10', 'Coming from BandLab?', 'You know most of this already. Here is where it sits.');
