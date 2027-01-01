@@ -78,6 +78,8 @@ SHEETS = {
     "socialhear2": ["social-explore", "social-word", "social-liked", "social-history", "social-listening"],
     "socialhear3": ["social-music", "social-beats-like", "social-tags", "social-tags-all", "social-tags-more"],
     "socialteam": ["social-team", "social-team-more", "social-team-mod", "social-money", "social-helpers"],
+    "socialtitles": ["social-titles-feed", "social-titles-page", "social-titles-year", "social-titles", "social-titles-new"],
+    "socialtitles2": ["social-titles-2", "social-titles-week", "social-titles-give"],
     "socialtools": ["social-tools-song", "social-tools-why", "social-tools-mod", "social-tools-mod-more", "social-team-playlists"],
     "socialroles": ["social-helpers", "social-helpers-curators", "social-helper", "social-helper-stacked"],
     "socialtools2": ["social-tools-person", "social-tools-role", "social-reports", "social-team-log", "social-told"],
