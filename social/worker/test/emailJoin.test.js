@@ -71,7 +71,7 @@ test('somebody under 18 is sent to the username way before any mail goes out', a
   // A different birthday on the form than at the start.
   await start('teen@one.test');
   assert.equal((await join('teen@one.test', code(), { dateOfBirth: '2012-03-09' })).body.error, 'young_password');
-  const r = await join(undefined, undefined, { dateOfBirth: '2012-03-09' });
+  const r = await join(null, null, { dateOfBirth: '2012-03-09' });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(w.sql('SELECT verified_email e FROM users WHERE handle = ?', 'newone').e, null);
   // Where under 18 is closed they hear what everybody that age does.

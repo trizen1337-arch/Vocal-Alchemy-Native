@@ -301,7 +301,7 @@ export async function signup(request, env, google = null, input = null) {
   const group = younger(classifyBirthday(b.dateOfBirth, now(env)), said?.band ?? 'unknown');
   const young = isMinor(group);
   const opens = young && groupsOpen(env).includes(group);
-  const byMail = !google && b.email !== undefined;
+  const byMail = !google && b.email != null;
   // Deivox keeps no email address of anybody under 18, and both of these would bring theirs. What Google sent is gone within ten minutes.
   if (opens && (google || byMail)) withUsername();
   if (opens) requireOpenPlace(request, env, group); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
