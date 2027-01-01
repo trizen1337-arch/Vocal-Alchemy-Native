@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'claude/teens-and-join', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
     paths: ['social/**', 'desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
