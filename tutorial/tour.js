@@ -103,7 +103,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     lesson('3', 'Make your voice sound good', 'You are still in your song. Nothing here can break it.');
     await step('Tap Effects.', null, S.effects, { after: 1500 });
     await step('Tap a name to try that sound.', 'Press play to listen. Slide sideways for more.', [8, 196, 340, 48], { act: async () => tap(189, 224, 1500) });
-    await step('Want more or less of it? Turn a knob.', 'Or tap its number and type the one you want.', [66, 388, 280, 140], { act: async () => { await tap(127, 448, 1500); await peek('typing'); await tap(206, 110, 1200); } });
+    await step('Want more or less of it? Turn a knob.', 'Or tap its number and type the one you want.', [66, 391, 280, 138], { act: async () => { await tap(127, 448, 1500); await peek('typing'); await tap(206, 110, 1200); } });
     await step('A bit off key? Tap Tune.', null, S.tune, { after: 1500 });
     await step('Turn this on.', 'It pulls your voice onto the right notes.', S.switch_, { after: 2500 });
     await step('Too loud or too quiet? Tap the sliders.', null, S.sliders, { after: 1500 });
@@ -163,7 +163,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
   async drums() {
     lesson('8', 'Build your own drums', 'Put every hit where you want it.');
     await home(); await btn('Studio').click(); await ready();
-    await step('Tap Studio, then Start empty.', 'Have songs already? Tap + New song, then Blank project.', [nav.studio, [15, 494, 380, 88]], { tapOn: 1, after: 3500 });
+    await step('Tap Studio, then Start empty.', 'Have songs? Tap + New song, then Blank project.', [nav.studio, [15, 494, 380, 88]], { tapOn: 1, after: 3500 });
     await step('Tap Beats.', null, S.beats, { after: 1200 });
     await step('Tap + Beat track.', null, [134, 310, 144, 52], { after: 2500 });
     const col = (n) => 86 + n * 20.75, row = { kick: 205, snare: 253, clap: 301, hat: 349 }, put = async (r, ...n) => { for (const x of n) await tap(col(x), row[r], 160); };
@@ -203,7 +203,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('Bring a BandLab song over with Import.', 'Save its tracks as WAV in BandLab first.', [18, 736, 184, 116], { act: async () => { await tap(385, 322, 1000); } });
     await peek('b-closed');
     await step('AutoPitch is called Tune.', null, [97, 737, 88, 54], { act: async () => {} });
-    await step('Effects and presets are here.', null, [188, 737, 88, 54], { act: async () => {} });
+    await step('Effects and presets are here.', null, [198, 737, 68, 54], { act: async () => {} });
     await step('Mix View is the sliders.', 'Mastering is in there too.', S.sliders, { act: async () => {} });
     await step('Done? The arrow posts it or saves it as a file.', null, S.share, { act: null });
   },

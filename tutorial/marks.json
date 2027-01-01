@@ -218,7 +218,7 @@
     {
      "id": "2-8",
      "say": "Go back to the start, then press play.",
-     "more": "Not happy? Retake records it again right away.",
+     "more": "Not happy? Tap Retake to record it again.",
      "boxes": [
       [
        119,
@@ -269,6 +269,19 @@
     },
     {
      "id": "3-3",
+     "say": "Want more or less of it? Turn a knob.",
+     "more": "Or tap its number and type the one you want.",
+     "boxes": [
+      [
+       66,
+       391,
+       280,
+       138
+      ]
+     ]
+    },
+    {
+     "id": "3-4",
      "say": "A bit off key? Tap Tune.",
      "more": null,
      "boxes": [
@@ -281,7 +294,7 @@
      ]
     },
     {
-     "id": "3-4",
+     "id": "3-5",
      "say": "Turn this on.",
      "more": "It pulls your voice onto the right notes.",
      "boxes": [
@@ -294,7 +307,7 @@
      ]
     },
     {
-     "id": "3-5",
+     "id": "3-6",
      "say": "Too loud or too quiet? Tap the sliders.",
      "more": null,
      "boxes": [
@@ -307,7 +320,7 @@
      ]
     },
     {
-     "id": "3-6",
+     "id": "3-7",
      "say": "Tap Mix for me.",
      "more": "Deivox sets how loud everything is.",
      "boxes": [
@@ -320,7 +333,7 @@
      ]
     },
     {
-     "id": "3-7",
+     "id": "3-8",
      "say": "Tap Keep it.",
      "more": null,
      "boxes": [
@@ -680,8 +693,8 @@
    "steps": [
     {
      "id": "8-1",
-     "say": "Tap Studio, then + New song.",
-     "more": null,
+     "say": "Tap Studio, then Start empty.",
+     "more": "Have songs? Tap + New song, then Blank project.",
      "boxes": [
       [
        86,
@@ -690,29 +703,16 @@
        60
       ],
       [
-       211,
-       744,
-       185,
-       52
+       15,
+       494,
+       380,
+       88
       ]
      ]
     },
     {
      "id": "8-2",
-     "say": "Tap Blank project.",
-     "more": null,
-     "boxes": [
-      [
-       136,
-       642,
-       256,
-       44
-      ]
-     ]
-    },
-    {
-     "id": "8-3",
-     "say": "Tap the four squares.",
+     "say": "Tap Beats.",
      "more": null,
      "boxes": [
       [
@@ -724,7 +724,7 @@
      ]
     },
     {
-     "id": "8-4",
+     "id": "8-3",
      "say": "Tap + Beat track.",
      "more": null,
      "boxes": [
@@ -737,7 +737,7 @@
      ]
     },
     {
-     "id": "8-5",
+     "id": "8-4",
      "say": "Tap a box. The sound plays at that moment.",
      "more": "Each row is one sound. Left to right is time.",
      "boxes": [
@@ -750,7 +750,7 @@
      ]
     },
     {
-     "id": "8-6",
+     "id": "8-5",
      "say": "Tap the green play button to hear it.",
      "more": null,
      "boxes": [
@@ -763,7 +763,7 @@
      ]
     },
     {
-     "id": "8-7",
+     "id": "8-6",
      "say": "Tap Place four times.",
      "more": "Now your drums play four times in a row in your song.",
      "boxes": [
@@ -963,9 +963,9 @@
      "more": null,
      "boxes": [
       [
-       188,
+       198,
        737,
-       88,
+       68,
        54
       ]
      ]
