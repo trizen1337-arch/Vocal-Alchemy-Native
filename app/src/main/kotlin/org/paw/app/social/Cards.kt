@@ -192,9 +192,10 @@ private fun SongArt(t: Track, session: SocialSession, from: List<Track>) {
         if (t.audio != null) PlayRing(t.peaks, if (here) player.progress else 0f, on, here && player.loading)
     }
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(t.title, style = Type.h2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (t.explicit) { Spacer(Modifier.width(7.dp)); Explicit() }
-        Spacer(Modifier.weight(0.001f))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.title, style = Type.h2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (t.explicit) { Spacer(Modifier.width(7.dp)); Explicit() }
+        }
         Spacer(Modifier.width(10.dp))
         Text(if (here && player.positionMs > 0) "${clock(player.positionMs)} / ${clock(t.durationMs)}" else clock(t.durationMs), style = Type.tiny.copy(fontFeatureSettings = "tnum"))
     }
