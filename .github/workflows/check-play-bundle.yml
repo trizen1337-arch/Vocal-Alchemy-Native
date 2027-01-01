@@ -3,7 +3,7 @@ name: Look at the bundle for Google Play
 on:
   push:
     branches: ['release/**']
-    paths: ['.github/workflows/check-play-bundle.yml']
+    paths: ['.github/workflows/check-play-bundle.yml', 'release/draft.json']
 permissions:
   actions: read
   contents: read
