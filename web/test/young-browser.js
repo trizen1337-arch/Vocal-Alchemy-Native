@@ -97,7 +97,7 @@ try {
   await kid.reload();
   await bar.getByRole('button', { name: 'Songs', exact: true }).click();
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
-  console.log('Youth browser: shelf, restricted routes, the parent's link, both switches, the filtered chat and revocation passed.');
+  console.log('Youth browser: shelf, restricted routes, the link in the mail, both switches, the filtered chat and revocation passed.');
 } finally {
   await browser?.close();
   town.stop();
