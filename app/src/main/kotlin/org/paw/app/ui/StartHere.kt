@@ -44,7 +44,7 @@ internal fun StartHere(
         Way(MicGlyph, Colors.red, "Sing or rap on a beat", if (onFindBeat != null) "Pick a beat, then record over it" else "Add a beat you have, then record over it", "start-sing", onClick = onFindBeat ?: onCreateVocal)
         onMakeBeat?.let { Way(PadsGlyph, Colors.on, "Make a beat", "Pick a style, then change what you like", "make-a-beat", onClick = it) }
         Way(PlusGlyph, Colors.accent, "Start empty", "Add your voice, instruments or drums", "start-empty", onClick = onCreate)
-        onLessons?.let { LessonsButton(it) }
+        onLessons?.let { LessonsButton("New here? See the lessons", it) }
     }
     library?.status?.let { Text(it, style = DimStyle, modifier = Modifier.padding(bottom = 8.dp)) }
     Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -55,8 +55,8 @@ internal fun StartHere(
 
 /** The way to the picture lessons: quiet, under what people came for. */
 @Composable
-internal fun LessonsButton(onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    AppButton("New here? See the lessons", onClick = onClick, accent = Colors.accent, height = 48.dp, modifier = Modifier.testTag("open-lessons"))
+internal fun LessonsButton(text: String, onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    AppButton(text, onClick = onClick, accent = Colors.accent, height = 48.dp, modifier = Modifier.testTag("open-lessons"))
 }
 
 /** One way to begin: a picture, its name and what comes of it. */
