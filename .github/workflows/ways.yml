@@ -28,4 +28,4 @@ jobs:
         shell: bash
         run: |
           python3 ../../mine/tutorial/ways_patch.py
-          for i in 1 2 3 4 5; do node --no-warnings test/ways-in-browser.js webkit > /tmp/o 2>&1 && echo "ROUND $i fine" || { echo "ROUND $i failed"; grep -E "Error" /tmp/o | head -3; }; grep -E "^(WRONG|LOST)" /tmp/o | sort | uniq -c | head -12; done
+          for i in 1 2 3 4 5 6 7 8; do node --no-warnings test/ways-in-browser.js webkit > /tmp/o 2>&1 && echo "ROUND $i fine" || { echo "ROUND $i failed"; grep -E "Error" /tmp/o | head -3; }; grep -E "^(WRONG|LOST)" /tmp/o | sort | uniq -c | head -12 || true; done
