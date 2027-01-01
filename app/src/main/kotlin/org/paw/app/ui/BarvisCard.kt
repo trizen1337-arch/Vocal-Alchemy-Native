@@ -158,6 +158,21 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     val text = BodyStyle.copy(fontSize = 15.sp, lineHeight = 21.sp)
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp).testTag("barvis"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The confirmation replaces the answer so both decisions fit in a docked card.
+        val pending = miss
+        if (pending != null) {
+            Text("Send “${pending.line}” to the people who make Deivox, so he learns it? Only this line and what he made of it go out.", style = text)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Send it", accent = Colors.accent, filled = true, onClick = {
+                    host.send(pending)
+                    miss = null
+                    thanks = true
+                    BarvisHome.last = null
+                })
+                AppButton("No", accent = Colors.dim, onClick = { miss = null; BarvisHome.last = null })
+            }
+            return@Column
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Barvis", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
             if (topic != null && onMinimize != null && !lit) {
@@ -208,13 +223,6 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         val last = BarvisHome.last
         when {
             thanks -> Text("Thank you. He learns from it", style = DimStyle)
-            miss != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Send “${miss!!.line}” to the people who make Deivox, so he learns it? Only this line and what he made of it go out.", style = text)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppButton("Send it", accent = Colors.accent, filled = true, onClick = { host.send(miss!!); miss = null; thanks = true; BarvisHome.last = null })
-                    AppButton("No", accent = Colors.dim, onClick = { miss = null; BarvisHome.last = null })
-                }
-            }
             // Under an answer, or when he is opened again after he went somewhere else.
             last != null && !lit -> Text(
                 if (r == null && trouble == null) "“${last.line.take(40)}” wasn't what I meant" else "That's not what I meant", style = DimStyle,
