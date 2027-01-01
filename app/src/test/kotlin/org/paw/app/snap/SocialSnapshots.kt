@@ -59,7 +59,11 @@ class SocialSnapshots : SnapshotBase() {
         compose.waitForIdle()
         snap("social-join")
         val invite = runBlocking { DemoTown.session().api.post("/v1/invites").getString("code") }
-        box("yourname").performTextInput("fresh_face")
+        // A stage name isn't a handle yet, and the nearest one is a tap away.
+        box("yourname").performTextInput("Fresh-Face")
+        compose.waitForIdle()
+        snap("social-join-handle")
+        press("Use fresh_face")
         box("How it's written on a cover").performTextInput("Fresh Face")
         box("Password").performTextInput("three words here")
         box("Confirm password").performScrollTo().performTextInput("three words here")

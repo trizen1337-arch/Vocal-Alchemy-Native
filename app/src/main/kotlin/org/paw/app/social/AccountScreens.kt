@@ -61,7 +61,11 @@ private fun authFailure(way: Way, error: IOException): String {
 }
 
 private enum class SignupField { Handle, Invite, Referral, Birth, Code, Mail }
-private const val HANDLE_HINT = "Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
+private const val HANDLE_HINT = "Your @name here. 3 to 20 letters, numbers or underscores, without spaces."
+private const val HANDLE_WRONG = "Only letters, numbers and underscores work, 3 to 20 of them. No spaces or dashes."
+/** The nearest handle to what was typed, like sots_the_artist for SotS the Artist. As on the website. */
+internal fun handleLike(typed: String): String = java.text.Normalizer.normalize(typed, java.text.Normalizer.Form.NFKD)
+    .replace(Regex("[\\u0300-\\u036f'’.]"), "").lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9_]+"), "_").trim('_').take(20).trimEnd('_')
 private val signupHandle = Regex("[a-z0-9_]{3,20}")
 private fun signupField(code: String): SignupField? = when (code) {
     "bad_handle", "handle_taken" -> SignupField.Handle
@@ -147,7 +151,7 @@ fun AccountScreen(session: SocialSession) {
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
     val handleError = when {
-        way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h) -> HANDLE_HINT
+        way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h) -> HANDLE_WRONG
         way == Way.Back && '@' in h -> "A code belongs to a handle. Type your handle here, not your email."
         else -> null
     }
@@ -202,7 +206,7 @@ fun AccountScreen(session: SocialSession) {
                 TextAction("Recover your account", { go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally))
             } else if (way == Way.Mail) {
                 MailStep(session, email, { email = it }, mailCode, { mailCode = it }, dateOfBirth, { BirthFields(month, day, year, { month = it }, { day = it }, { year = it }) }, ::byName, { go(Way.In) }, { go(Way.Join, "mail") })
-                TextAction("Another way to join", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally))
+                TextAction("Back", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally))
             } else {
             Text(when (way) { Way.Join -> if (hereFor == "listen") "Hear new artists first" else "Get heard by people who write too"; Way.In -> "Good to see you"; else -> "Get back in" }, style = Type.h1)
             Text(when (way) { Way.Join -> if (hereFor == "listen") "Radio without ads, playlists, battles to vote on, and chats with the people behind the songs." else "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; else -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
@@ -212,8 +216,9 @@ fun AccountScreen(session: SocialSession) {
                 wrong.takeIf { wrongField == SignupField.Mail }?.let { SignupError(it); TextAction("Back to the code", { go(Way.Mail) }) }
             }
             if (way == Way.Join) HereFor(hereFor) { hereFor = it }
-            Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
+            Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 40, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
             SignupError(handleError ?: wrong.takeIf { wrongField == SignupField.Handle })
+            if (way == Way.Join && handleError != null && handleLike(handle).length >= 3) TextAction("Use ${handleLike(handle)}", { handle = handleLike(handle) })
             if (way == Way.Join) Labeled(if (hereFor == "listen") "Name" else "Artist name", name, { name = it }, if (hereFor == "listen") "How people see you" else "How it's written on a cover", maxLength = 40, capitals = true, hint = "Optional display name. Spaces and punctuation are welcome.")
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
             if (way == Way.Back) SignupError(wrong.takeIf { wrongField == SignupField.Code })
@@ -255,7 +260,7 @@ fun AccountScreen(session: SocialSession) {
                 }))
             }
             when (way) {
-                Way.Join -> { Push("I have an account", { go(Way.In) }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("Another way to join", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally)) }
+                Way.Join -> { Push("I have an account", { go(Way.In) }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("Back", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally)) }
                 Way.In -> { Push("Join instead", { go(Way.Pick) }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("I lost my password", { code = ""; go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally)) }
                 else -> TextAction("Back to signing in", { code = ""; go(Way.In) }, Modifier.align(Alignment.CenterHorizontally))
             }

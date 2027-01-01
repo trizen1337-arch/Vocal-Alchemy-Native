@@ -22,7 +22,7 @@ try {
   assert.equal(await date.inputValue(), '');
   const handle = page.getByLabel('Handle', { exact: true });
   await handle.fill('register test');
-  await page.locator('#signup-handle-error').filter({ hasText: 'Replace spaces with underscores' }).waitFor();
+  await page.locator('#signup-handle-error').filter({ hasText: 'No spaces or dashes' }).waitFor();
   assert.equal(await handle.getAttribute('aria-invalid'), 'true');
   await page.getByLabel('Password', { exact: true }).fill('local browser password');
   await page.getByLabel('Invite code', { exact: true }).fill(code);

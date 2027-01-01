@@ -11,9 +11,10 @@ const demo = async (path, body = {}) => (await fetch(`http://127.0.0.1:${town.to
 const PASS = 'four words in here';
 try {
   await demo('/demo/join');
-  const errors = [];
+  const errors = [], open = [];
+  try {
   const phone = async () => {
-    const ctx = await browser.newContext({ ...playwright.devices[kind === 'webkit' ? 'iPhone 13' : 'Pixel 7'] }), p = await ctx.newPage();
+    const ctx = await browser.newContext({ ...playwright.devices[kind === 'webkit' ? 'iPhone 13' : 'Pixel 7'] }), p = await ctx.newPage(); open.push(p);
     p.setDefaultTimeout(30_000); p.on('pageerror', (e) => errors.push(e.message));
     return Object.assign(p, {
       say: (t) => p.getByRole('heading', { name: t, exact: true }).waitFor(),
@@ -38,6 +39,9 @@ try {
   const still = p.locator('#still-missing'), join = p.getByRole('button', { name: 'Join', exact: true });
   assert.equal(await still.innerText(), 'Still missing: a handle, a password, your whole date of birth.');
   await p.shot('2-form'); await still.scrollIntoViewIfNeeded(); await p.shot('3-form-end');
+  // A stage name isn't a handle yet: it says why, and offers the nearest one.
+  await p.box('Handle').fill('Walk-In The Artist'); await p.locator('#signup-handle-error').getByText('No spaces or dashes').waitFor(); await p.shot('3b-stage-name');
+  await p.tap('Use walk_in_the_artist'); assert.equal(await p.box('Handle').inputValue(), 'walk_in_the_artist'); assert.equal(await p.locator('#signup-handle-error').count(), 0);
   await p.box('Handle').fill('walk_in'); await p.box('Password').fill(PASS); await p.box('Confirm password').fill(PASS);
   await p.box('Date of birth').pressSequentially('0101');
   assert.equal(await still.innerText(), 'Still missing: your whole date of birth.'); assert.ok(await join.isDisabled());
@@ -103,4 +107,5 @@ try {
   await n.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'by_mail');
   assert.deepEqual(errors, []);
   console.log(`${kind}: every way in works`);
+  } catch (e) { for (const [i, p] of open.entries()) if (out) await p.screenshot({ path: `${out}/web-ways-stopped-${i}-${kind}.png` }).catch(() => {}); throw e; }
 } finally { await browser.close(); town.stop(); }
