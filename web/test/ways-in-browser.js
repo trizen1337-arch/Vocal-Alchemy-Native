@@ -21,6 +21,8 @@ try {
       tap: (t) => p.getByRole('button', { name: t, exact: true }).click(),
       box: (t) => p.getByLabel(t, { exact: true }),
       shot: async (n) => { if (out) { await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: `${out}/web-ways-${n}-${kind}.png` }); } },
+      // Asked again and again: what waitForFunction gets from an async function is a promise, and that counts as yes.
+      is: async (who) => { for (let i = 0; i < 150; i++) { if (await p.me().catch(() => null) === who) return; await p.waitForTimeout(100); } assert.fail(`${await p.me()} is in, not ${who}`); },
       me: () => p.evaluate(async () => (await import('/js/core.js')).session.me?.handle),
     });
   };
@@ -56,14 +58,14 @@ try {
   await p.getByRole('button', { name: 'Feed', exact: true }).waitFor(); await p.shot('6-in');
 
   // Out, and back in. It opens on signing in.
-  const out_ = async () => { await p.goto(`${town.url}/settings`); await p.tap('Sign out'); await p.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click(); await p.waitForFunction(async () => !(await import('/js/core.js')).session.me); };
+  const out_ = async () => { await p.goto(`${town.url}/settings`); await p.tap('Sign out'); await p.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click(); await p.is(undefined); };
   await out_();
   await p.goto(`${town.url}/account`); await p.say('Good to see you'); await p.shot('7-back');
   await p.box('Handle or email').fill('Walk_In'); await p.box('Password').fill('not that one'); await p.tap('Sign in');
   await p.getByText("That doesn't match an account. Check both boxes and try again").waitFor(); await p.shot('8-wrong');
   await p.box('Password').fill(PASS); await p.tap('Sign in');
-  await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
-  await p.reload(); await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
+  await p.is('walk_in');
+  await p.reload(); await p.is('walk_in');
 
   // The password is lost: the code makes a new one, and the old one is gone.
   await out_();
@@ -76,7 +78,7 @@ try {
   await p.goto(`${town.url}/account`); await p.box('Handle or email').fill('walk_in'); await p.box('Password').fill(PASS); await p.tap('Sign in');
   await p.getByText("That doesn't match an account.").waitFor();
   await p.box('Password').fill('five other words in here'); await p.tap('Sign in');
-  await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
+  await p.is('walk_in');
 
   // An invitation goes straight to the form, with its code in it, and somebody too young hears it at the box.
   const invite = (await (await fetch(`http://127.0.0.1:${town.town}/v1/invites`, { method: 'POST', headers: { authorization: `Bearer ${town.tokens.sots}`, 'content-type': 'application/json' }, body: '{}' })).json()).code;
@@ -90,7 +92,7 @@ try {
   // A page for people with an account, opened by a link: signing in leads to it.
   const r = await phone();
   await r.goto(`${town.url}/chats`); await r.say('Join Deivox'); await r.tap('Sign in'); await r.box('Handle or email').fill('asked_in'); await r.box('Password').fill(PASS); await r.tap('Sign in');
-  await r.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'asked_in'); assert.equal(new URL(r.url()).pathname, '/chats');
+  await r.is('asked_in'); assert.equal(new URL(r.url()).pathname, '/chats');
 
   // With mail set up, and only then, there is the way by email. The account signs in with the address.
   await demo('/demo/join', { mail: true });
@@ -104,7 +106,7 @@ try {
   await m.box('Handle').fill('by_mail'); await m.box('Password').fill(PASS); await m.box('Confirm password').fill(PASS); await m.tap('Join'); await m.say('Write this down'); await m.tap('I have it somewhere safe');
   const n = await phone();
   await n.goto(`${town.url}/account`); await n.tap('Sign in'); await n.box('Handle or email').fill('new@one.test'); await n.box('Password').fill(PASS); await n.tap('Sign in');
-  await n.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'by_mail');
+  await n.is('by_mail');
   assert.deepEqual(errors, []);
   console.log(`${kind}: every way in works`);
   } catch (e) { for (const [i, p] of open.entries()) if (out) await p.screenshot({ path: `${out}/web-ways-stopped-${i}-${kind}.png` }).catch(() => {}); throw e; }
