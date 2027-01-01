@@ -44,7 +44,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
       - name: Walk through it
         working-directory: site/web
-        run: cp ../../mine/tutorial/* test/ && python3 test/town.py ../../site/social/worker/demo/town.js && node --no-warnings test/${{ matrix.run.script }}.js /tmp/look beta7 ${{ matrix.run.dpr }} ${{ matrix.run.parts }}
+        run: cp ../../mine/tutorial/*.* test/ && python3 test/town.py ../../site/social/worker/demo/town.js && node --no-warnings test/${{ matrix.run.script }}.js /tmp/look beta7 ${{ matrix.run.dpr }} ${{ matrix.run.parts }}
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 mine/tutorial/print.py /tmp/look
