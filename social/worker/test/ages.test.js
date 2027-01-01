@@ -403,7 +403,7 @@ test('under 18 joins only where it is open, and a place nobody can tell is close
     const { code } = (await w.post('/v1/invites', boss, { uses: 1 })).body;
     return w.call('POST', '/v1/signup', { cf, json: { handle, key: keyOf('test-pass-123'), inviteCode: code, dateOfBirth: born } });
   };
-  const closed = ['AL', 'CA', 'CO', 'LA', 'MS', 'NE', 'TN', 'TX', 'UT', 'VT'].map((r) => at(r));
+  const closed = ['AL', 'AR', 'CA', 'CO', 'CT', 'LA', 'MS', 'MT', 'NE', 'NY', 'TN', 'TX', 'UT', 'VT'].map((r) => at(r));
   for (const cf of [...closed, at('ON', 'CA'), at('ENG', 'GB'), { country: 'US' }, { country: 'XX' }, {}, undefined]) {
     const r = await join('teen_no', BORN['16_17'], cf);
     assert.equal(r.body.error, 'place_closed', JSON.stringify(cf));
