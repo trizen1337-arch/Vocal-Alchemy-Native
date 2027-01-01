@@ -2,9 +2,9 @@
 // town, with the place to tap in each. docs/lessons.md says how they become the lessons' pictures.
 //   node web/test/young-tour.js /tmp/pictures
 import path from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { keyOf } from '../../social/worker/test/harness.js';
+import { keyOf, oggOpus } from '../../social/worker/test/harness.js';
 import { start } from './serve.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright'), [out] = process.argv.slice(2);
@@ -24,9 +24,19 @@ const join = async (handle, displayName, mail) => {
   return token;
 };
 const kid = await join('kidcomet', 'Kid Comet', 'mum@home.test');
+// Somebody else their age has songs out.
+const friend = await join('junebug', 'June Bug', 'dad@home.test');
+for (const title of ['Cloud Nine Bounce', 'Paper Planes at Noon']) {
+  const { audioUpload } = await call('POST', '/v1/young/songs', friend, { title, durationMs: 154_000, agreed: true });
+  const r = await fetch(`http://127.0.0.1:${town.town}${audioUpload}`, { method: 'PUT', headers: { authorization: `Bearer ${friend}`, 'content-type': 'audio/ogg' }, body: oggOpus(2500) }); if (!r.ok) throw new Error(`upload ${r.status}`);
+}
 const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true });
 await ctx.addInitScript(() => { localStorage.setItem('dvx.flag.install', 'true'); localStorage.setItem('dvx.chatSafe', 'true'); });
 await ctx.addCookies([{ name: 'deivox', value: kid, url: town.url, httpOnly: true }]);
+// The lessons are there, as they are with the studio built.
+const lessons = new URL('../../app/src/main/assets/lessons/', import.meta.url);
+await ctx.route('**/studio/assets.json', (r) => r.fulfill({ json: ['lessons.json', 'young.json'].map((f) => [`lessons/${f}`, 1, 0, 'x']) }));
+await ctx.route('**/studio/a/x/lessons/*', async (r) => r.fulfill({ body: await readFile(new URL(path.basename(new URL(r.request().url()).pathname), lessons)), contentType: 'application/json' }));
 const page = await ctx.newPage(); page.setDefaultTimeout(15_000);
 const btn = (name, exact = true) => page.getByRole('button', { name, exact }).locator('visible=true').first(), bar = (name) => page.locator('nav.bottombar').getByRole('button', { name, exact: true });
 /** One picture, and where its circles go. [by] makes a circle that much wider than what is tapped. */
@@ -55,19 +65,19 @@ try {
   for (let i = 0; i < 88200; i++) wav.writeInt16LE(Math.round(8000 * Math.sin(i / 20)), 44 + i * 2);
   const [pick] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /file/i }).first().click()]); await pick.setFiles({ name: 'First Light.wav', mimeType: 'audio/wav', buffer: wav });
   const title = page.getByLabel('Title', { exact: true }); await title.fill('First Light'); await page.evaluate(() => document.activeElement.blur());
-  await shot('post-1', title, 8);
+  { const t = await title.boundingBox(); await shot('post-1', { boundingBox: async () => ({ x: t.x - 10, y: t.y - 34, width: t.width + 20, height: t.height + 42 }) }); }
   const three = page.getByRole('switch'); for (let i = 0; i < 3; i++) await three.nth(i).click();
   { const a = await three.nth(0).boundingBox(), z = await three.nth(2).boundingBox(); await shot('post-2', [{ boundingBox: async () => ({ x: a.x, y: a.y, width: a.width, height: z.y + z.height - a.y }) }, btn('Post it')]); }
   // The chat, with a grown-up in it.
   const { rooms } = await call('GET', '/v1/young/rooms', kid), room = rooms[0].id;
   const other = Object.entries(town.tokens).find(([h]) => h !== 'sots');
   await call('POST', `/v1/rooms/${room}/join`, other[1], {}).catch(() => {});
-  for (const body of ['New beat is up if anybody wants to write to it', 'Who made the hook on that last one?', 'So where do you live?']) await call('POST', `/v1/rooms/${room}/messages`, other[1], { body }).catch((e) => console.log('SAID', e.message));
+  for (const body of ['New beat is up if anybody wants to write to it', 'Who made the hook on that last one?', 'You sound really young, are you?']) await call('POST', `/v1/rooms/${room}/messages`, other[1], { body }).catch((e) => console.log('SAID', e.message));
   await page.goto(`${town.url}/`); await shot('chat-1', bar('Chat'), -2); await bar('Chat').click(); await page.locator('.bubble').first().waitFor();
   const words = page.getByLabel('Message', { exact: true }); await words.fill('Anyone need a hook?'); await shot('chat-2', [page.locator('.inputbar label'), btn('Send')]); await btn('Send').click(); await page.getByText('Anyone need a hook?', { exact: true }).waitFor();
   await words.fill('Add me on snap'); await btn('Send').click(); await page.getByText(/^Leave out links/).waitFor(); await shot('chat-3', page.locator('.toast'), 4);
   await words.fill(''); await page.locator('.toast').click();
-  const odd = page.locator('.bub', { hasText: 'So where do you live?' }); await shot('report-1', odd, 4); await odd.click();
+  const odd = page.locator('.bub', { hasText: 'You sound really young, are you?' }); await shot('report-1', odd, 4); await odd.click();
   await shot('report-2', btn('Report it')); await btn('Report it').click();
   await shot('report-3', btn('It asks who I am or where I live')); await btn('It asks who I am or where I live').click();
   await shot('report-4', btn(/^Hide everything from /));

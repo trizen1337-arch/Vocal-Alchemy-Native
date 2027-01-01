@@ -97,7 +97,8 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                 val bar = top == null
                 val mini = session.young == null && !session.unsure && session.player.about != null && top !is Route.Judge && top != Route.Playing && (top as? Route.TrackPage)?.id != session.player.current
                 // What stands under the screen keeps clear of the phone's own bar for it.
-                val under = (if (bar) BAR else 0.dp) + (if (mini) MINI else 0.dp)
+                val youngMini = session.young != null && session.youngSong != null
+                val under = (if (bar) BAR else 0.dp) + (if (mini || youngMini) MINI else 0.dp)
                 Box(
                     (if (under > 0.dp) Modifier.consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = under)) else Modifier)
                         .weight(1f).then(if (top == null && session.tab == Tab.Studio) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp).fillMaxWidth()),
@@ -117,6 +118,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                             top == Route.Shelf -> ShelfSongsPage(session)
                             session.young != null && top == null && session.tab == Tab.Studio -> studio()
                             session.young != null && top == null && session.tab == Tab.Me -> YoungMePage(session)
+                            session.young?.canChat == true && top == null && session.tab == Tab.Chat -> YoungChatPage(session, root = true)
                             session.young != null && top == null -> YoungSongsPage(session)
                             session.unsure && !(top == null && session.tab == Tab.Studio) && top != Route.Account && top != Route.Problem && top != Route.Credits -> Empty(Glyph.Lock, "Checking your account", "Your studio still works on this device.", "Try again") { session.refreshMe() }
                             top == Route.Account -> AccountScreen(session)
@@ -136,6 +138,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                 val ways = if (session.young != null || session.unsure) emptyList() else session.uploads.all.take(3) + listOfNotNull(session.fetching)
                 ways.forEachIndexed { i, p -> GoingUp(session, p, last = !bar && !mini && i == ways.lastIndex) }
                 if (mini) MiniPlayer(session, last = !bar)
+                if (youngMini) YoungMini(session, last = !bar)
                 if (bar) BottomBar(session)
             }
             if (msg != null) Text(
@@ -151,7 +154,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
 }
 
 private val BAR = 60.dp
-private val MINI = 58.dp
+internal val MINI = 58.dp
 
 /** The sheet over whatever is open, up from the bottom edge. */
 @Composable
@@ -232,20 +235,10 @@ private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
 
 @Composable
 private fun BottomBar(session: SocialSession) {
-    if (session.young != null || session.unsure) {
-        Row(Modifier.fillMaxWidth().background(Colors.panel).navigationBarsPadding().height(BAR), verticalAlignment = Alignment.CenterVertically) {
-            for (t in listOf(Tab.Feed, Tab.Studio, Tab.Me)) {
-                Column(Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) }.semantics { contentDescription = if (t == Tab.Feed) "Songs" else t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(t.glyph, if (session.tab == t) Colors.accent else Colors.dim, 24.dp)
-                    Text(if (t == Tab.Feed) "Songs" else t.label, style = Type.tiny)
-                }
-            }
-        }
-        return
-    }
+    val young = session.young != null || session.unsure
     Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val tabs = if (session.listener) Tab.forListeners else Tab.forArtists
+            val tabs = if (young) listOfNotNull(Tab.Feed, Tab.Studio, Tab.Chat.takeIf { session.young?.canChat == true }, Tab.Me) else if (session.listener) Tab.forListeners else Tab.forArtists
             // Each side of the + has half of the room, however many there are on it, so that the + stays in the middle.
             Row(Modifier.weight(1f)) { for (t in tabs.take(2)) BarItem(session, t) }
             Spacer(Modifier.width(70.dp))
@@ -253,7 +246,7 @@ private fun BottomBar(session: SocialSession) {
         }
         Box(
             Modifier.offset(y = (-16).dp).size(62.dp).clip(CircleShape).background(Colors.panel).padding(4.dp).clip(CircleShape).background(Colors.accent)
-                .combinedClickable(onLongClickLabel = "Speak to Barvis", onLongClick = { session.askBarvis(listening = true) }) { session.show { close -> if (session.listener) ListenerMenu(session, close) else PlusMenu(session, close) } }.semantics { contentDescription = if (session.listener) "More to do" else "Make something" },
+                .combinedClickable(onLongClickLabel = if (young) null else "Speak to Barvis", onLongClick = if (young) null else ({ session.askBarvis(listening = true) })) { session.show { close -> if (young) YoungPlus(session, close) else if (session.listener) ListenerMenu(session, close) else PlusMenu(session, close) } }.semantics { contentDescription = if (session.listener) "More to do" else "Make something" },
             contentAlignment = Alignment.Center,
         ) { Icon(Glyph.Plus, Colors.ink, 28.dp) }
     }
@@ -272,6 +265,20 @@ private fun RowScope.BarItem(session: SocialSession, t: Tab) {
             else Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { Icon(t.glyph, if (on) Colors.accent else Colors.dim, 24.dp) }
         }
         Text(t.label, style = Type.tiny.copy(color = if (on) Colors.text else Colors.dim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal))
+    }
+}
+
+/** The same for somebody under 18: the studio, and posting when a parent switched it on. */
+@Composable
+private fun YoungPlus(session: SocialSession, close: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigTile("Record", "A new song in the studio", Glyph.Record, Colors.red) { close(); session.recordBare(null) }
+            BigTile("Make a beat", "Pick a style, hear it", Glyph.Beat, Colors.on) { close(); session.studio?.makeBeat() }
+            BigTile("Write", "Lyrics first", Glyph.Lyrics, Colors.warn) { close(); session.studio?.write() }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (session.young?.canPost == true) MenuRow("Post a song", Glyph.Upload, about = "A mix from the studio, or a file") { close(); session.open(Route.YoungPost) }
     }
 }
 
@@ -517,7 +524,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.NewNews -> NewNewsPage(session)
         Route.Problem -> ProblemPage(session, { session.back() })
         Route.Credits -> CreditsPage { session.back() }
-        Route.Lessons -> LessonsPage({ session.flag("lesson_$it") }, { session.flag("lesson_$it", true) }, { session.back() })
+        Route.Lessons -> LessonsPage({ session.flag("lesson_$it") }, { session.flag("lesson_$it", true) }, { session.back() }, first = remember { session.lessonFirst.also { session.lessonFirst = null } }, young = session.young != null)
         Route.Problems -> ProblemsPage(session)
         Route.NewRelease -> NewReleasePage(session)
     }

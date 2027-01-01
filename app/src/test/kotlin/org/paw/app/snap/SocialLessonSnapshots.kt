@@ -25,12 +25,27 @@ class SocialLessonSnapshots : SnapshotBase() {
         assertFalse("off until the owner says so", lessons.on)
         assertEquals(lessons.all.map { it.id }.distinct(), (1..lessons.all.size).map { "$it" })
         val pictures = lessons.all.flatMap { l -> l.steps.map { it.picture } }
-        assertEquals(pictures.toSet(), phone.assets.list("lessons")!!.toSet() - "lessons.json")
+        assertEquals(pictures.toSet(), phone.assets.list("lessons")!!.toSet() - setOf("lessons.json", "young.json", "young"))
         assertEquals(pictures.size, pictures.toSet().size)
         for (p in pictures) assertNotNull(p, phone.assets.open("lessons/$p").use { BitmapFactory.decodeStream(it) })
         val words = lessons.all.flatMap { l -> listOf(l.title, l.about) + l.steps.flatMap { listOfNotNull(it.say, it.more) } }
         assertTrue(words.all { it.isNotBlank() && "http" !in it })
         assertTrue("for every kind of music", words.none { Regex("\\brappers?\\b", RegexOption.IGNORE_CASE) in it })
+    }
+
+    @Test fun whatIsForUnder18IsWholeToo() {
+        val all = Lessons.of(phone).all.map { it.id }.toSet()
+        val young = Lessons.of(phone, young = true)
+        assertEquals("staying safe and reporting come first", listOf("safe", "report", "flag"), young.all.take(3).map { it.id })
+        assertEquals(young.all.size, young.all.map { it.id }.distinct().size)
+        // Joining, posting to everybody, following and judging aren't theirs.
+        assertTrue(young.all.none { it.id in setOf("1", "2", "4", "5", "6") } && young.all.count { it.id in all } > 10)
+        for (s in young.all.flatMap { it.steps }) if (s.picture != null) assertNotNull(s.picture, phone.assets.open("lessons/${s.picture}").use { BitmapFactory.decodeStream(it) }) else assertNotNull(s.say, s.icon)
+        assertEquals(young.all.flatMap { it.steps }.mapNotNull { it.picture }.filter { it.startsWith("young/") }.toSet(), phone.assets.list("lessons/young")!!.map { "young/$it" }.toSet())
+        // They are numbered anew, so none may point at another by its number.
+        assertTrue(young.all.flatMap { l -> listOf(l.title, l.about) + l.steps.flatMap { listOfNotNull(it.say, it.more) } }.none { Regex("lessons? \\d") in it })
+        content { LessonsPage({ false }, {}, {}, young = true) }
+        snap("social-lessons-young")
     }
 
     @Test fun goneThroughToTheNextOne() {

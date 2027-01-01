@@ -3,7 +3,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { keyOf } from '../../social/worker/test/harness.js';
+import { readFileSync, readdirSync } from 'node:fs';
 import { start } from './serve.js';
+
+const lessonsAt = new URL('../../app/src/main/assets/lessons/', import.meta.url), lessonFiles = readdirSync(lessonsAt, { recursive: true }).filter((f) => f.includes('.'));
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const town = await start();
@@ -21,6 +24,9 @@ try {
     const c = await browser.newContext({ viewport: { width, height: 844 } });
     await c.addInitScript(() => { localStorage.setItem('dvx.flag.install', 'true'); localStorage.setItem('dvx.grown', 'true'); });
     if (token) await c.addCookies([{ name: 'deivox', value: token, url: town.url, httpOnly: true }]);
+    // The studio isn't built here: the lessons come from the app's own folder.
+    await c.route('**/studio/assets.json', (r) => r.fulfill({ json: lessonFiles.map((f) => [`lessons/${f}`, 1, 0, 'x']) }));
+    await c.route('**/studio/a/x/lessons/**', (r) => { const f = new URL(r.request().url()).pathname.split('/lessons/')[1]; return r.fulfill({ body: readFileSync(new URL(f, lessonsAt)), contentType: f.endsWith('json') ? 'application/json' : 'image/webp' }); });
     const p = await c.newPage();
     p.setDefaultTimeout(12000);
     return p;
@@ -94,6 +100,21 @@ try {
   assert.equal(await kid.getByText('Ask Barvis', { exact: true }).count(), 0);
   await shot(kid, 'plus');
   await kid.keyboard.press('Escape');
+  // Their own lessons, from the top of the feed: staying safe and reporting come first, and joining or judging isn't there.
+  await kid.getByRole('button', { name: 'How it works', exact: true }).click();
+  await kid.locator('.lessonrow').first().waitFor();
+  assert.deepEqual((await kid.locator('.lessonrow .title').allInnerTexts()).slice(0, 3), ['Stay safe on Deivox', 'Report a message, hide somebody', 'Report a song']);
+  assert.equal(await kid.getByText('Judge songs, get judged', { exact: true }).count(), 0);
+  await shot(kid, 'lessons');
+  await kid.locator('.lessonrow').first().click();
+  await kid.getByRole('heading', { name: 'Never say who you are or where you live.' }).waitFor();
+  await shot(kid, 'lesson-safe');
+  for (let n = 0; n < 3; n++) await kid.getByRole('button', { name: 'Next', exact: true }).click();
+  await kid.getByText(/call or text 988/).waitFor();
+  await kid.getByRole('button', { name: 'Next lesson', exact: true }).click();
+  await kid.getByRole('heading', { name: 'Tap the message.' }).waitFor();
+  await kid.waitForTimeout(600); await shot(kid, 'lesson-report');
+  await kid.goto(town.url + '/');
   const adult = await page(boss);
   await adult.goto(town.url + '/');
   await adult.locator('article.card.song').first().waitFor();
@@ -129,9 +150,9 @@ try {
   // A grown-up says something odd: two taps report it, and a third makes them go away.
   const { rooms } = await api('GET', '/v1/young/rooms', member.token), [, adultToken] = Object.entries(town.tokens).find(([h]) => h !== 'sots');
   await api('POST', `/v1/rooms/${rooms[0].id}/join`, adultToken, {});
-  await api('POST', `/v1/rooms/${rooms[0].id}/messages`, adultToken, { body: 'So where do you live?' });
+  await api('POST', `/v1/rooms/${rooms[0].id}/messages`, adultToken, { body: 'You sound really young, are you?' });
   await kid.reload(); await bar.getByRole('button', { name: 'Chat', exact: true }).click();
-  await kid.locator('.bub', { hasText: 'So where do you live?' }).click();
+  await kid.locator('.bub', { hasText: 'You sound really young, are you?' }).click();
   await shot(kid, 'message');
   await kid.getByRole('button', { name: 'Report it', exact: true }).click();
   await kid.getByRole('button', { name: 'It asks who I am or where I live', exact: true }).click();
@@ -139,7 +160,7 @@ try {
   await kid.getByText(/tell your parent or another grown-up you trust.*Call 911/).waitFor();
   await shot(kid, 'reported');
   await kid.getByRole('button', { name: /^Hide everything from / }).click();
-  await kid.locator('.bub', { hasText: 'So where do you live?' }).waitFor({ state: 'detached' });
+  await kid.locator('.bub', { hasText: 'You sound really young, are you?' }).waitFor({ state: 'detached' });
   // And taken back.
   await parent.getByRole('button', { name: 'Take back my yes', exact: true }).click();
   await parent.getByRole('button', { name: 'Take it back', exact: true }).click();

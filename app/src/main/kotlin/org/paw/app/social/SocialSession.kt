@@ -39,7 +39,9 @@ enum class Tab(val label: String, val glyph: Glyph) {
     Studio("Studio", Glyph.Mic),
     Radio("Radio", Glyph.Radio),
     Discover("Discover", Glyph.Search),
-    Me("Me", Glyph.Person);
+    Me("Me", Glyph.Person),
+    /** Only in the bar of somebody under 18: the one filtered chat. */
+    Chat("Chat", Glyph.Chat);
 
     companion object {
         val forArtists = listOf(Feed, Studio, Discover, Me)
@@ -361,7 +363,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun select(t: Tab) {
         pickedTab = true
         hideSheet()
-        tab = if ((young != null || unsure) && t !in listOf(Tab.Feed, Tab.Studio, Tab.Me)) Tab.Feed else t
+        tab = if ((young != null || unsure) && t !in listOfNotNull(Tab.Feed, Tab.Studio, Tab.Me, Tab.Chat.takeIf { young?.canChat == true })) Tab.Feed else t
         stack = emptyList()
     }
 
@@ -891,7 +893,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     fun vote(b: Battle, side: String) = call { bouts[b.id] = Battle.from(api.post("/v1/battles/${b.id}/vote", "side" to side).getJSONObject("battle")) }
 
+    /** What somebody under 18 has on: one song, and nothing after it. */
+    internal var youngSong: YoungSong? by mutableStateOf(null)
+    /** The lesson that opens by itself the next time the lessons are opened. */
+    internal var lessonFirst: String? = null
+
     fun stopPlaying() {
+        youngSong = null
         player.release()
         nowPlaying = null
         battleStation = false
@@ -1272,6 +1280,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** A new song in the studio without a beat. */
     fun recordBare(goal: Goal?) {
         player.release()
+        youngSong = null
         studio?.record("Acapella", null, null, goal)
     }
 

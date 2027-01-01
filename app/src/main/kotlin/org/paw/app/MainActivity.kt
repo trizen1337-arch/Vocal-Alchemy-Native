@@ -634,8 +634,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Lessons on posting and judging are for who can do that.
-                val lessons: (() -> Unit)? = if (social.young == null && remember { org.paw.app.social.Lessons.shown(applicationContext) }) ({ nav = Nav.Lessons(nav) }) else null
+                val lessons: (() -> Unit)? = if (remember(social.young == null) { org.paw.app.social.Lessons.shown(applicationContext, social.young != null) }) ({ nav = Nav.Lessons(nav) }) else null
                 when (val here = nav) {
                     Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
@@ -783,7 +782,7 @@ class MainActivity : ComponentActivity() {
 
                     is Nav.Lessons -> {
                         BackHandler { nav = here.back }
-                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back })
+                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back }, young = social.young != null)
                     }
 
                     is Nav.Credits -> {
