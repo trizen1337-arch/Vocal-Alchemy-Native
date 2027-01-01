@@ -25,10 +25,13 @@ Without step 4 nothing changes for anybody, except one line on `/privacy` that n
 
 ## Where it opens, and why not elsewhere
 
-Open: the United States without the ten below. Closed: every other country, none of whose laws were read.
+**Corrected at 12:15 UTC: New York, Connecticut, Montana and Arkansas were missing.** The first was overlooked, the others weren't held to the same measure as the rest.
+
+Open: the 36 other states and Washington, D.C. Closed: the fourteen below. Every other country is closed too, and none of their laws were read.
 
 | State | Law | Why it's left out |
 | --- | --- | --- |
+| New York | Safe by Design Act, General Business Law 1539 and 1540 | from January 1, 2027, no exception for small apps. It reaches a platform with profiles, private messages and posts others can answer, used by somebody under 18 there. Before messages, full profiles, answering or tagging are offered **to anybody in New York, adults too**, their age has to be found out, and what they typed doesn't count. At least two ways to do it, one of them without a government ID |
 | Mississippi | HB 1126 | no exception for small apps. An age that is checked, and a parent's yes by a listed way. In force |
 | Tennessee | Public Chapter 899 | no exception for small apps. Age checked at every new account, a parent's yes, and time limits a parent can set. In force |
 | Nebraska | LB 383 | no exception for small apps. The age and consent parts are stopped by a court; letting a parent see posts and set time limits isn't |
@@ -36,18 +39,24 @@ Open: the United States without the ten below. Closed: every other country, none
 | Texas | SB 2420 | the app has to use the store's age and consent answers. Needs Google's library |
 | California | AB 1043 | the same, from January 1, 2027 |
 | Alabama | 2026 app store law | the same, from January 1, 2027 |
-| Louisiana | HB 570, Act 456 | the store part from July 2027; the other struck down and on appeal |
+| Louisiana | HB 427, HB 570, Act 456 | HB 427 from January 1, 2027: tools for parents to manage settings and contacts, for every service where minors have accounts. The store part from July 2027. Act 456 struck down and on appeal |
 | Vermont | Act 63 | from January 1, 2027, no exception for small apps found. Our setup likely meets most of it. It also wants published explanations that aren't written |
-| Colorado | SB 24-041 | reaches every size. A written assessment may be needed, and there is none |
+| Colorado, Montana, Connecticut | SB 24-041, SB 297, SB 3 and SB 1295 | Colorado and Montana reach every size, Connecticut may. A written assessment of the risk to minors may be needed, and there is none. Otherwise our setup likely fits: no ads, no feed made for them, nobody can write to them. **Writing that assessment is the likeliest way to open these three** |
+| Arkansas | Acts 689, 900 and 901, HB 1717 | the first three stopped by courts, heard on appeal January 14, 2027. HB 1717, on the data of teenagers up to 16, is in force and wasn't read at its source |
 
 Read and not in the way of 16 and 17: Florida HB 3 (14 and 15), Georgia SB 351, Ohio, Virginia SB 854 and South Carolina H 4591 (all under 16), Idaho HB 542 and Indiana HEA 1408 (a billion
 dollars), Maryland, Nebraska LB 504 and South Carolina H 3431 (25 million dollars or 50,000 people), New York SAFE for Kids (small apps, from January 25), Illinois HB 5511 (from 2028; **no
-exception for small apps**, so look again in 2027), Arkansas (stopped by a court). **Watch 50,000 people a year**: three states' laws begin there.
+exception for small apps**, so look again in 2027), Minnesota chapter 111 (15 and under, from July 2027, from 10,000 accounts on). **Watch 50,000 people a year**: three states' laws begin there.
 
 Cloudflare's state is a good guess and no proof. Somebody near a border or on a VPN can be seen elsewhere.
 
-**Two of these reach adults-only sign-up too.** Mississippi and Tennessee want the age of everybody who opens an account checked, and a typed birthday most likely isn't that. Deivox has that
+**Three of these reach adults-only sign-up too.** New York is above: with messages and full profiles Deivox likely falls under it as soon as somebody under 18 there uses it, and adults
+are the ones it would have to check. Mississippi and Tennessee want the age of everybody who opens an account checked, and a typed birthday most likely isn't that. Deivox has that
 gap today, with or without this. So has California's rule on asking the store.
+
+Also from January 1, 2027, for adults' accounts, named here so that nobody thinks they were looked into: warning labels on feeds made for one person, autoplay and endless scrolling (California AB 56,
+New York article 45-A; both before a court), California AB 2246 (design for children) and AB 1946 (reporting intimate pictures of minors), and rules for AI companions in New York, Washington,
+Colorado, Connecticut and California. Barvis is a helper for songs and likely no companion, but nobody has held him against those texts. People under 18 don't reach him on the server.
 
 ## Google Play, for the owner to enter
 

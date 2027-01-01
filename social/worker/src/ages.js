@@ -24,9 +24,9 @@ export const groupsOpen = (env) => String(env.YOUNG_ACCOUNTS || '').split(',').m
 /**
  * Where somebody under 18 may join, by where Cloudflare sees them: 'US' is all of it, '-US-CA' all but California, 'any' everywhere.
  * Left out are the states whose laws ask for more than is built: an age that's checked and not typed, tools for parents, or the
- * store's own answer. Which law it is stands in docs/age-access/HANDOFF.md. YOUNG_PLACES replaces this list.
+ * store's own answer. Which law it is stands in docs/age-access/TURN-ON.md. YOUNG_PLACES replaces this list.
  */
-const PLACES = 'US,-US-AL,-US-CA,-US-CO,-US-LA,-US-MS,-US-NE,-US-TN,-US-TX,-US-UT,-US-VT';
+const PLACES = 'US,-US-AL,-US-AR,-US-CA,-US-CO,-US-CT,-US-LA,-US-MS,-US-MT,-US-NE,-US-NY,-US-TN,-US-TX,-US-UT,-US-VT';
 /** A place nobody can tell counts as closed. It only ever decides for people under 18. */
 export function placeOpen(request, env) {
   const places = String(env.YOUNG_PLACES || PLACES).split(',').map((s) => s.trim());
