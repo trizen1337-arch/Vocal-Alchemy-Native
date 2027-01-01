@@ -31,7 +31,7 @@ All off. `docs/age-access/TURN-ON.md` says what turning it on takes; `YOUNG_ACCO
 - Found and fixed: a page that isn't the server's, answered with 200, counted as "nobody younger may join" and would have shut the door on somebody it was open for.
 
 ## Google's settings on the live server
-`enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.risingsunresell.workers.dev/v1/google/callback`, exactly as it stands in the Google client.
+`enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.win/v1/google/callback`, exactly as it stands in the Google client.
 Adding a secret makes a new version of the Worker, so read the live version again before the deploy, take its bindings as they are and keep `keep_bindings: ["secret_text"]`. Versions from before the secrets don't have them: going back to one turns Google off, nothing else.
 `AUTH_ADDRESS_KEY` isn't set on live. It doesn't matter: authLimits.js takes `AUTH_PEPPER` then, which is set.
 
@@ -48,6 +48,8 @@ Rehearsed on the test server (06:18 to 06:36 UTC): server 0a965754-b3bb-4287-a2e
 
 ## Not covered by any test
 A real phone with this build (the USB microphone above all), an iPhone, a PC, Google itself with real keys, the Google Play copy on a phone.
+
+**Beta 8 moves the website to deivox.win as well: `DEIVOX-WIN.md` beside this page, and where the two differ that one holds.** The Android and Windows files stay the ones above.
 
 ## Going live, only on the owner's yes to this release
 1. Read the live versions and bindings again. Server: a new version from b701ec57's `server.json` (`src`, main `src/index.js`), bindings as they are, `keep_bindings: ["secret_text"]`, CPU limit 1000 ms, one deployment. No age setting is added.
