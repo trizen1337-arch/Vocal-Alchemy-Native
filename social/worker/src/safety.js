@@ -82,11 +82,24 @@ async function believed(env, viewer, type, id) {
   return viewer.created_at <= t - S.accountDays * DAY && r.misused < S.misuses && r.today <= S.perDay && !r.cleared;
 }
 
+/**
+ * A song by somebody under 18, which nobody heard before it was up: one report takes it down until a person looked. Not by
+ * somebody who did that to three today already, or was told twice that there was nothing wrong, and not once a person put it back.
+ */
+export async function oneIsEnough(env, viewer, id) {
+  const r = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM reports r JOIN tracks t ON t.id = r.target_id AND t.kind = 'young' WHERE r.reporter_id = ?1 AND r.target_type = 'track' AND r.created_at > ?2) today,
+            (SELECT COUNT(*) FROM reports r JOIN tracks t ON t.id = r.target_id AND t.kind = 'young' WHERE r.reporter_id = ?1 AND r.target_type = 'track' AND r.status = 'dismissed') wrong,
+            (SELECT COUNT(*) FROM reports WHERE target_type = 'track' AND target_id = ?3 AND status = 'dismissed') cleared`,
+  ).bind(viewer.id, now(env) - DAY, id).first();
+  return r.today <= 3 && r.wrong < 2 && !r.cleared;
+}
+
 /** What a report for this reason sets off, once it is written down. */
 export async function takeIn(env, viewer, type, id, t, row) {
   const at = now(env);
   const people = (await env.DB.prepare(`SELECT COUNT(DISTINCT reporter_id) n FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open'`).bind(type, id).first()).n;
-  const hides = HIDES.includes(type) && (t.person || row.status === 'live') && ((await believed(env, viewer, type, id)) || people >= RULES.autoHideReports);
+  const hides = HIDES.includes(type) && (t.person || ['live', 'young'].includes(row.status)) && ((await believed(env, viewer, type, id)) || (row.kind === 'young' && await oneIsEnough(env, viewer, id)) || people >= RULES.autoHideReports);
   let hold = await env.DB.prepare(`SELECT * FROM holds WHERE target_type = ? AND target_id = ? AND state = 'open'`).bind(type, id).first();
   const fresh = !hold;
   if (fresh) {

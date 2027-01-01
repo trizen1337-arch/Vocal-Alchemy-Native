@@ -42,11 +42,12 @@ data class Link(val kind: String, val url: String)
 data class CrewTag(val name: String, val slug: String, val picture: String?, val hiring: Boolean)
 
 /** The server, not a local age guess, decides the restricted experience. */
-data class YoungAccess(val group: String, val state: String, val mayPost: Boolean, val parent: String?) {
+data class YoungAccess(val group: String, val state: String, val mayPost: Boolean, val mayChat: Boolean) {
     val open get() = state == "open" && group in setOf("13_15", "16_17")
-    val canPost get() = open && group == "16_17" && mayPost
+    val canPost get() = open && mayPost
+    val canChat get() = open && mayChat
     companion object {
-        fun from(o: JSONObject) = YoungAccess(o.optString("group"), o.optString("state", "closed"), o.optBoolean("mayPost"), o.str("parent"))
+        fun from(o: JSONObject) = YoungAccess(o.optString("group"), o.optString("state", "closed"), o.optBoolean("mayPost"), o.optBoolean("mayChat"))
     }
 }
 

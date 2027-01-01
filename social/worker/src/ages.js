@@ -11,25 +11,27 @@
 
 import { bandOfRange, isMinor, younger } from './age.js';
 import { requireUser, requireFresh, peekUser } from './auth.js';
-import { reserveVerified, releaseAttempt } from './authLimits.js';
+import { reserveMail, parentHash } from './authLimits.js';
+import { normalizeEmail } from './identityEmail.js';
+import { mailOn, writeToParent } from './youngMail.js';
 import { runAll } from './notices.js';
-import { privateJson, body, fail, flag, now, newId, sha256, HOUR } from './util.js';
+import { privateJson, body, fail, flag, now, newId, randomToken, sha256, DAY } from './util.js';
 
-export const WORDS = '1'; // what a parent agrees to, in web/public/js/young.js
-const CODE_FOR = HOUR;
-const DIGITS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const WORDS = '2'; // what a parent agrees to, in web/public/js/young.js. A new number asks everyone again
+const LINK_FOR = 7 * DAY;
 
-/** The groups that may have accounts. Never under 13: for them there is the shelf, the studio, and a page their parent runs. */
-export const groupsOpen = (env) => String(env.YOUNG_ACCOUNTS || '').split(',').map((s) => s.trim()).filter((s) => s === '13_15' || s === '16_17');
+/** The groups that may have accounts. Never under 13: for them there is the shelf and the studio. None while no mail can go to a parent. */
+export const groupsOpen = (env) => !mailOn(env) ? [] : String(env.YOUNG_ACCOUNTS || '').split(',').map((s) => s.trim()).filter((s) => s === '13_15' || s === '16_17');
 /**
  * Where somebody under 18 may join, by where Cloudflare sees them: 'US' is all of it, '-US-CA' all but California, 'any' everywhere.
- * Left out are the states whose laws ask for more than is built: an age that's checked and not typed, tools for parents, or the
- * store's own answer. Which law it is stands in docs/age-access/TURN-ON.md. YOUNG_PLACES replaces this list.
+ * With '13_15:' in front it counts for that group alone. Left out are the states whose laws ask for more than is built: an age that's
+ * checked and not typed, a parent who is proven to be one, tools for parents, or the store's own answer. Which law it is stands in
+ * docs/age-access/TURN-ON.md. YOUNG_PLACES replaces this list.
  */
-const PLACES = 'US,-US-AL,-US-AR,-US-CA,-US-CO,-US-CT,-US-LA,-US-MS,-US-MT,-US-NE,-US-NY,-US-TN,-US-TX,-US-UT,-US-VT';
+const PLACES = 'US,-US-AL,-US-AR,-US-CA,-US-CO,-US-CT,-US-LA,-US-MS,-US-MT,-US-NE,-US-NY,-US-TN,-US-TX,-US-UT,-US-VT,13_15:-US-FL,13_15:-US-GA,13_15:-US-OH,13_15:-US-VA';
 /** A place nobody can tell counts as closed. It only ever decides for people under 18. */
-export function placeOpen(request, env) {
-  const places = String(env.YOUNG_PLACES || PLACES).split(',').map((s) => s.trim());
+export function placeOpen(request, env, group) {
+  const places = String(env.YOUNG_PLACES || PLACES).split(',').map((s) => s.trim()).flatMap((s) => { const [who, p] = s.includes(':') ? s.split(':') : [group, s]; return who === group ? [p] : []; });
   if (places.includes('any')) return true;
   const { country, regionCode } = request.cf || {};
   // In a country with places left out, one that can't be told might be one of them.
@@ -37,11 +39,11 @@ export function placeOpen(request, env) {
   const here = [country, `${country}-${regionCode}`];
   return here.some((p) => places.includes(p)) && !here.some((p) => places.includes(`-${p}`));
 }
-export const requireOpenPlace = (request, env) => { if (!placeOpen(request, env)) fail(403, 'place_closed', "Accounts for people under 18 aren't open where you are yet. The studio works without one"); };
+export const requireOpenPlace = (request, env, group) => { if (!placeOpen(request, env, group)) fail(403, 'place_closed', "Accounts for your age group aren't open where you are yet. The studio works without one"); };
 export const signalOn = (env) => flag(env, 'AGE_SIGNAL');
 export const shelfOn = (env) => flag(env, 'KIDS_SHELF');
 const strict = (env) => signalOn(env) || groupsOpen(env).length > 0;
-export const agesFeature = (env, request) => ({ ask: signalOn(env), groups: placeOpen(request, env) ? groupsOpen(env) : [], shelf: shelfOn(env) });
+export const agesFeature = (env, request) => ({ ask: signalOn(env), groups: groupsOpen(env).filter((g) => placeOpen(request, env, g)), shelf: shelfOn(env) });
 
 /** Beyond doubt: the owner, Google's own reviewer, and whoever the owner looked into. What a store says doesn't change it. */
 const settled = (user) => !!(user.owner || user.play_reviewer || (user.age_source === 'reviewed' && user.age_band === 'adult'));
@@ -56,18 +58,19 @@ export async function groupOf(env, user) {
   return group;
 }
 
-/** Null for a grown-up, or {group, state: closed | parent | check | open, mayPost}. */
+/** Null for a grown-up, or {group, state: closed | parent | asked | open, mayPost, mayChat}. */
 export async function youngOf(env, user) {
   // Previously enrolled minors stay restricted after enrolment is disabled.
   // Preserve the legacy off-switch for un-enrolled, signal-only adult accounts.
   if (!strict(env) && !isMinor(user.age_band) && (!user.age_signal || !await env.DB.prepare('SELECT 1 FROM young_people WHERE user_id = ?').bind(user.id).first())) return null;
   const group = await groupOf(env, user);
   if (!isMinor(group)) return null;
-  if (!groupsOpen(env).includes(group)) return { group, state: 'closed', mayPost: false };
-  const r = await env.DB.prepare(`SELECT y.*, p.handle parent FROM young_people y LEFT JOIN users p ON p.id = y.parent_id AND p.banned = 0 AND p.deleted = 0 WHERE y.user_id = ?`).bind(user.id).first();
-  const state = !r?.parent ? 'parent' : !r.checked_at ? 'check' : 'open';
-  return { group, state, mayPost: state === 'open' && group === '16_17' && !!r.may_post, ...(r?.parent && { parent: r.parent }) };
+  if (!groupsOpen(env).includes(group)) return { group, state: 'closed', mayPost: false, mayChat: false };
+  const r = await env.DB.prepare('SELECT * FROM young_people WHERE user_id = ?').bind(user.id).first();
+  const state = saidYes(r) ? 'open' : r?.parent_hash && r.code_until > now(env) ? 'asked' : 'parent';
+  return { group, state, mayPost: state === 'open' && !!r.may_post, mayChat: state === 'open' && !!r.may_chat };
 }
+const saidYes = (r) => !!(r?.parent_hash && r.agreed_at && r.words === WORDS);
 
 /** Whether feeds stay the same for everyone and songs stop at their end: under 18, or until 18 is more than something they typed. */
 export const plainFor = (env, user) => isMinor(user.age_band) || !!user.age_signal || (flag(env, 'FEED_NEEDS_AGE') && !settled(user) && !user.age_adult);
@@ -81,10 +84,12 @@ const ALWAYS = list(
   'POST /v1/me/(confirm|password|recovery-code)', 'POST,PUT,DELETE /v1/me/two-step', 'DELETE /v1/me/devices(/[^/]+)?', 'DELETE /v1/me/(rules|google|email|public-profile)',
   'GET /v1/(health|legal|app|features|community-rules|emoji)', 'GET /(rules|privacy|terms|takedown|delete-account|child-safety)', 'POST /v1/problems',
   'GET /v1/shelf', 'GET /v1/shelf/[^/]+/audio', 'POST /v1/shelf/[^/]+/report', 'GET /v1/young/mine', 'GET /v1/young/songs/[^/]+/audio', 'DELETE /v1/young/songs/[^/]+', 'GET /v1/looks/[^/]+',
+  'POST /v1/parent/(look|say|back|delete|link|no)', // a parent on the same phone; the link decides, not who is signed in
 );
-const WAITING = list('POST /v1/me/young/code');
+const WAITING = list('POST /v1/me/young/(parent|code)');
 const OPEN = list('GET /v1/young/songs', 'PUT,DELETE /v1/young/songs/[^/]+/save', 'POST /v1/me/rules', 'POST /v1/reports');
 const POSTING = list('POST /v1/young/songs', 'PUT /v1/young/songs/[^/]+/audio');
+const CHAT = list('GET /v1/young/rooms', 'GET,POST /v1/young/rooms/[^/]+/messages', 'DELETE /v1/young/rooms/[^/]+/messages/[^/]+', 'PUT /v1/young/rooms/[^/]+/messages/[^/]+/hide', 'DELETE /v1/young/hidden');
 const inside = (rules, method, path) => rules.some(([m, re]) => m.includes(method) && re.test(path));
 
 /** Called before every route. Whoever is known to be under 18 gets no further than their group's list. */
@@ -98,6 +103,7 @@ export async function gate(request, env, method, path) {
   if (y.state === 'open') {
     if (inside(OPEN, method, path)) return;
     if (inside(POSTING, method, path)) { if (y.mayPost) return; fail(403, 'ask_parent', 'Your parent or guardian can switch on posting songs'); }
+    if (inside(CHAT, method, path)) { if (y.mayChat) return; fail(403, 'ask_parent', 'Your parent or guardian can switch on the chat'); }
     fail(403, 'not_for_you', "This part of Deivox isn't open to your age group");
   }
   if (y.state === 'closed') fail(403, 'age_closed', "Deivox accounts aren't open to your age group. You can still use the studio, take your songs with you and delete your account");
@@ -147,116 +153,119 @@ export const ageView = async (env, user) => ({
 });
 
 // A parent's yes ---------------------------------------------------------------
+//
+// Whoever is under 18 gives a parent's address. A link goes there, and with it that parent says yes, decides and changes
+// their mind, without an account. Whether it really is the parent nobody here can tell, and nothing says that it was proven.
 
-/** POST /v1/me/young/code: eight letters for the grown-up, good for an hour and once. */
-export async function makeCode(request, env) {
-  requireOpenPlace(request, env);
-  const user = await requireUser(request, env), t = now(env);
-  const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => DIGITS[b & 31]).join('');
-  await env.DB.prepare(`INSERT INTO young_people (user_id, code_hash, code_until) VALUES (?1, ?2, ?3)
-    ON CONFLICT(user_id) DO UPDATE SET code_hash = ?2, code_until = ?3 WHERE parent_id IS NULL`).bind(user.id, await sha256(`young:${code}`), t + CODE_FOR).run();
-  return privateJson({ code: `${code.slice(0, 4)}-${code.slice(4)}`, until: t + CODE_FOR });
-}
+const oddAddress = () => fail(400, 'bad_email', "That doesn't look like an email address");
+const rowOf = (env, id) => env.DB.prepare('SELECT * FROM young_people WHERE user_id = ?').bind(id).first();
 
-/** A grown-up who may look after somebody: they gave a birthday and it said 18 or over, and nothing says otherwise. */
-async function grownUp(request, env) {
-  const user = await requireUser(request, env);
-  if ((!user.owner && user.age_band !== 'adult') || user.age_hold || user.play_reviewer || isMinor(await groupOf(env, user))) fail(403, 'grown_ups_only', 'This needs an account whose date of birth says 18 or over');
-  return user;
+/** POST /v1/me/young/parent {email}: writes to them. A new one takes the place of the one before. */
+export async function askParent(request, env) {
+  const user = await requireUser(request, env), group = await groupOf(env, user), t = now(env);
+  requireOpenPlace(request, env, group);
+  const email = normalizeEmail((await body(request)).email) ?? oddAddress(), hash = await parentHash(env, email);
+  if (await env.DB.prepare('SELECT 1 FROM young_mail_no WHERE hash = ?').bind(hash).first()) fail(403, 'not_there', "We can't write to that address. Ask your parent or guardian for another one");
+  await reserveMail(env, user.id, hash);
+  const key = randomToken();
+  const r = await env.DB.prepare(`INSERT INTO young_people (user_id, code_hash, code_until, parent_hash) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT(user_id) DO UPDATE SET code_hash = ?2, code_until = ?3, parent_hash = ?4, agreed_at = NULL, may_post = 0, may_chat = 0 WHERE agreed_at IS NULL OR words != ?5`)
+    .bind(user.id, await sha256(`young:${key}`), t + LINK_FOR, hash, WORDS).run();
+  if (!r.meta.changes) fail(409, 'already_open');
+  await send(env, email, user, key, false);
+  return myAge(request, env);
 }
-const SAID = `(SELECT band FROM account_age_signals WHERE user_id = u.id AND band != 'adult' ORDER BY instr('under_13 13_15 16_17', band) LIMIT 1)`;
-const theirs = async (env, parent, handle) => (await env.DB.prepare(`SELECT y.*, u.handle, u.display_name name FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE y.parent_id = ? AND u.handle = ?`)
-  .bind(parent.id, String(handle).replace(/^@/, '')).first()) || fail(404, 'no_user');
+async function send(env, email, child, key, again) {
+  // What went wrong with a mail is never logged with the address in it.
+  try { await writeToParent(env, email, child.handle, key, again); } catch (e) { console.error(JSON.stringify({ at: 'parent mail', error: String(e?.code || e?.name || 'failed') })); fail(502, 'mail_failed', "The mail didn't go out. Try again in a while"); }
+}
+/** Apps from before the mail still ask for a code. */
+export const noCode = () => fail(410, 'update_first', 'Update Deivox, or ask your parent or guardian from the website');
+/** And look for the people somebody looks after. There are none that hang on an account. */
+export const noAccounts = async (request, env) => { await requireUser(request, env); return privateJson({ on: false, people: [] }); };
 
-const noted = (env, by, did, about) => env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at, person_id) VALUES (?, ?, ?, 'user', ?, ?, ?)`).bind(newId('m_'), by, did, about, now(env), about);
-
-/** POST /v1/parent {code, agreed: true, words}. The password was typed a moment ago. */
-export async function claimYoung(request, env) {
-  if (!groupsOpen(env).length) fail(404, 'not_found');
-  const user = await grownUp(request, env), b = await body(request);
-  requireFresh(env, user);
-  if (b.agreed !== true || b.words !== WORDS) fail(400, 'agree_first', 'Read what your yes covers and say that you are their parent or guardian');
-  const attempt = await reserveVerified(env, 'young-code', user.id);
-  const hash = await sha256(`young:${String(b.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`), t = now(env);
-  const child = await env.DB.prepare('SELECT u.* FROM young_people y JOIN users u ON u.id = y.user_id WHERE y.code_hash = ? AND y.code_until > ? AND y.parent_id IS NULL').bind(hash, t).first();
-  if (!child || !groupsOpen(env).includes(await groupOf(env, child))) fail(404, 'bad_code', "That code isn't right, or its hour is over. Ask for a new one");
-  const r = await env.DB.prepare(`UPDATE young_people SET parent_id = ?1, agreed_at = ?2, words = ?3, code_hash = NULL, code_until = 0, checked_by = NULL, checked_at = NULL, may_post = 0
-    WHERE code_hash = ?4 AND code_until > ?2 AND parent_id IS NULL AND user_id != ?1`).bind(user.id, t, WORDS, hash).run();
-  if (!r.meta.changes) fail(404, 'bad_code', "That code isn't right, or its hour is over. Ask for a new one");
-  await releaseAttempt(env, attempt).run();
-  return mineAsParent(request, env);
+/** Whoever has the link. */
+async function byLink(env, b) {
+  const y = typeof b.key === 'string' && b.key.length < 100 && await env.DB.prepare(`SELECT y.*, u.handle FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE y.code_hash = ? AND y.code_until > ? AND y.parent_hash IS NOT NULL`)
+    .bind(await sha256(`young:${b.key}`), now(env)).first();
+  return y || fail(404, 'bad_link', 'This link is over, or a newer one took its place');
 }
-/** GET /v1/parent */
-export async function mineAsParent(request, env) {
-  const user = await requireUser(request, env);
-  const groups = groupsOpen(env);
-  const { results } = await env.DB.prepare(`SELECT u.handle, u.display_name name, u.age_band, ${SAID} said, y.agreed_at, y.checked_at, y.may_post, (SELECT COUNT(*) FROM tracks WHERE user_id = u.id AND status = 'live') songs
-    FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE y.parent_id = ? ORDER BY y.agreed_at`).bind(user.id).all();
-  return privateJson({ on: groups.length > 0, people: results.map((r) => { const group = younger(r.age_band, r.said ?? 'unknown'), enabled = groups.includes(group); return { handle: r.handle, name: r.name, group, agreedAt: r.agreed_at, open: enabled && !!r.checked_at, mayPost: enabled && group === '16_17' && !!r.checked_at && !!r.may_post, songs: r.songs }; }) });
+async function parentView(env, id) {
+  const child = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first(), y = await rowOf(env, id), group = await groupOf(env, child), on = groupsOpen(env).includes(group);
+  const { results } = await env.DB.prepare(`SELECT title FROM tracks WHERE user_id = ? AND kind = 'young' AND status IN ('young', 'hidden') ORDER BY created_at DESC LIMIT 200`).bind(id).all();
+  return privateJson({ handle: child.handle, group, on, yes: saidYes(y), agreedAt: saidYes(y) ? y.agreed_at : null, mayPost: !!y.may_post, mayChat: !!y.may_chat, until: y.code_until, songs: results.map((r) => r.title) });
 }
-/** PATCH /v1/parent/:handle {mayPost} */
-export async function setYoung(request, env, handle) {
-  const b = await body(request);
-  // A no needs nothing but being their parent here, as taking the whole yes back does: whatever is on hold or switched off.
-  const user = b.mayPost === false ? await requireUser(request, env) : await grownUp(request, env);
-  requireFresh(env, user);
-  const y = await theirs(env, user, handle);
-  if (typeof b.mayPost !== 'boolean') fail(400, 'bad_field');
-  if (b.mayPost) {
-    const child = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(y.user_id).first();
-    if (!child || !groupsOpen(env).includes('16_17') || await groupOf(env, child) !== '16_17' || !y.checked_at) fail(403, 'not_for_you');
-  }
-  await env.DB.prepare(`UPDATE young_people SET may_post = ? WHERE user_id = ? AND parent_id = ?`).bind(b.mayPost ? 1 : 0, y.user_id, user.id).run();
-  return mineAsParent(request, env);
+/** POST /v1/parent/look {key} */
+export const lookAsParent = async (request, env) => parentView(env, (await byLink(env, await body(request))).user_id);
+/** POST /v1/parent/say {key, agreed: true, words, mayPost, mayChat}: the yes, and every change to it. A no to one of the two works whatever is switched off. */
+export async function sayAsParent(request, env) {
+  const b = await body(request), y = await byLink(env, b);
+  if (typeof b.mayPost !== 'boolean' || typeof b.mayChat !== 'boolean') fail(400, 'bad_field');
+  const child = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(y.user_id).first(), group = await groupOf(env, child);
+  const more = !saidYes(y) || (b.mayPost && !y.may_post) || (b.mayChat && !y.may_chat);
+  if (more && !groupsOpen(env).includes(group)) fail(403, 'not_open', "Accounts for this age group aren't open right now");
+  if (!saidYes(y) && (b.agreed !== true || b.words !== WORDS)) fail(400, 'agree_first', 'Read what your yes covers and say that you are their parent or guardian');
+  await env.DB.prepare('UPDATE young_people SET agreed_at = COALESCE(CASE WHEN words = ?1 THEN agreed_at END, ?2), words = ?1, may_post = ?3, may_chat = ?4 WHERE user_id = ?5 AND code_hash = ?6')
+    .bind(saidYes(y) ? y.words : WORDS, now(env), b.mayPost ? 1 : 0, b.mayChat ? 1 : 0, y.user_id, y.code_hash).run();
+  return parentView(env, y.user_id);
 }
-/**
- * DELETE /v1/parent/:handle takes the yes back: the account waits again and its songs come down. POST /v1/parent/:handle/delete
- * takes the account away with everything in it. Both work whatever is switched on.
- */
-export async function dropYoung(request, env, handle, erase = null) {
-  const user = await requireUser(request, env);
-  requireFresh(env, user);
-  const y = await theirs(env, user, handle);
-  if (erase) {
-    await erase(env, await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(y.user_id).first());
-  } else {
-    await runAll(env, [
-      env.DB.prepare(`UPDATE young_people SET parent_id = NULL, agreed_at = NULL, checked_by = NULL, checked_at = NULL, may_post = 0 WHERE user_id = ? AND parent_id = ?`).bind(y.user_id, user.id),
-      env.DB.prepare(`UPDATE tracks SET status = 'removed', removed_at = ? WHERE user_id = ? AND status IN ('live', 'uploading')`).bind(now(env), y.user_id),
-    ]);
+/** Statements for when a yes is gone: the account waits again, and what it put up comes down. */
+const sentBack = (env, id) => [
+  env.DB.prepare(`UPDATE young_people SET code_hash = NULL, code_until = 0, parent_hash = NULL, agreed_at = NULL, may_post = 0, may_chat = 0 WHERE user_id = ?`).bind(id),
+  env.DB.prepare(`UPDATE tracks SET status = 'removed', removed_at = ? WHERE user_id = ? AND (kind = 'young' OR status = 'uploading') AND status != 'removed'`).bind(now(env), id),
+  env.DB.prepare(`UPDATE room_messages SET status = 'removed', body = '', touched_at = ? WHERE user_id = ? AND status != 'removed'`).bind(now(env), id),
+  env.DB.prepare(`UPDATE rooms SET last_body = '', last_by = NULL WHERE last_by = ?`).bind(id),
+];
+/** POST /v1/parent/back {key} takes the yes back. /delete takes the account away with everything in it. /no is for somebody who isn't the parent. */
+export async function leaveAsParent(request, env, how, erase) {
+  const y = await byLink(env, await body(request));
+  if (how === 'delete') await erase(env, await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(y.user_id).first());
+  else await runAll(env, [how === 'no' && env.DB.prepare('INSERT OR IGNORE INTO young_mail_no (hash, at) VALUES (?, ?)').bind(y.parent_hash, now(env)), ...sentBack(env, y.user_id)]);
+  return privateJson({ ok: true });
+}
+/** POST /v1/parent/link {handle, email}: a new link, to the address that said yes. The answer is the same whether it fits or not. */
+export async function newLink(request, env) {
+  const b = await body(request), email = normalizeEmail(b.email) ?? oddAddress(), hash = await parentHash(env, email), t = now(env);
+  if (!mailOn(env)) fail(503, 'not_open', "Deivox can't send mail right now. Write to us instead");
+  const child = await env.DB.prepare('SELECT u.id, u.handle FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ? AND y.parent_hash = ?').bind(String(b.handle ?? '').trim().replace(/^@/, ''), hash).first();
+  if (child) {
+    const key = randomToken();
+    // Too many, or a mail that failed, is told to nobody: it would say that the two belong together.
+    try {
+      await reserveMail(env, `link:${child.id}`, hash);
+      await env.DB.prepare('UPDATE young_people SET code_hash = ?, code_until = ? WHERE user_id = ? AND parent_hash = ?').bind(await sha256(`young:${key}`), t + LINK_FOR, child.id, hash).run();
+      await send(env, email, child, key, true);
+    } catch { /* see above */ }
   }
   return privateJson({ ok: true });
 }
+/** An address nobody answered from isn't kept longer than its link. */
+export const sweepYoung = (env) => env.DB.prepare('UPDATE young_people SET parent_hash = NULL, code_hash = NULL, code_until = 0 WHERE agreed_at IS NULL AND parent_hash IS NOT NULL AND code_until < ?').bind(now(env));
 
-// The owner's look at it -------------------------------------------------------
+// For the owner ----------------------------------------------------------------
 
+const SAID = `(SELECT band FROM account_age_signals WHERE user_id = u.id AND band != 'adult' ORDER BY instr('under_13 13_15 16_17', band) LIMIT 1)`;
 const ownerOnly = async (request, env) => { const u = await requireUser(request, env); if (!u.owner) fail(403, 'owner_only'); return u; };
-/** GET /v1/admin/young: who waits for the owner, and who is in. */
+/** GET /v1/admin/young: whose parent said yes, and who waits for one. */
 export async function youngQueue(request, env) {
   await ownerOnly(request, env);
-  const { results } = await env.DB.prepare(`SELECT u.handle, u.display_name name, u.age_band, ${SAID} said, p.handle parent, p.created_at parent_since, y.agreed_at, y.checked_at, y.may_post
-    FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 JOIN users p ON p.id = y.parent_id AND p.deleted = 0 ORDER BY y.checked_at IS NOT NULL, y.agreed_at LIMIT 200`).all();
-  return privateJson({ on: groupsOpen(env).length > 0, people: results.map((r) => ({ handle: r.handle, name: r.name, group: younger(r.age_band, r.said ?? 'unknown'), parent: r.parent, parentSince: r.parent_since, agreedAt: r.agreed_at, open: !!r.checked_at, mayPost: !!r.may_post })) });
+  const { results } = await env.DB.prepare(`SELECT y.*, u.handle, u.age_band, ${SAID} said FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE y.parent_hash IS NOT NULL ORDER BY y.agreed_at DESC LIMIT 200`).all();
+  return privateJson({ on: groupsOpen(env).length > 0, people: results.map((r) => ({ handle: r.handle, group: younger(r.age_band, r.said ?? 'unknown'), agreedAt: r.agreed_at, open: saidYes(r), mayPost: !!r.may_post, mayChat: !!r.may_chat })) });
 }
-/** POST /v1/admin/young {handle, ok}: the owner is sure that this is the parent, or isn't any more. */
-export async function checkYoung(request, env) {
+/** POST /v1/admin/young {handle, ok: false}: the owner doubts that this was a parent. Only a parent can say yes. */
+export async function sendBack(request, env) {
   const owner = await ownerOnly(request, env), b = await body(request);
   requireFresh(env, owner);
-  if (typeof b.handle !== 'string' || typeof b.ok !== 'boolean') fail(400, 'bad_field');
-  const y = await env.DB.prepare(`SELECT u.*, y.user_id FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ? AND y.parent_id IS NOT NULL`).bind(b.handle).first() || fail(404, 'no_user');
-  if (b.ok && !groupsOpen(env).includes(await groupOf(env, y))) fail(403, 'not_for_you');
-  await env.DB.batch([
-    b.ok ? env.DB.prepare(`UPDATE young_people SET checked_by = ?, checked_at = ? WHERE user_id = ?`).bind(owner.id, now(env), y.user_id)
-      : env.DB.prepare(`UPDATE young_people SET checked_by = NULL, checked_at = NULL, parent_id = NULL, agreed_at = NULL, may_post = 0 WHERE user_id = ?`).bind(y.user_id),
-    noted(env, owner.id, b.ok ? 'young_ok' : 'young_no', y.user_id),
-  ]);
+  if (typeof b.handle !== 'string' || b.ok !== false) fail(400, 'bad_field');
+  const y = await env.DB.prepare(`SELECT y.user_id FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ?`).bind(b.handle).first() || fail(404, 'no_user');
+  await runAll(env, [...sentBack(env, y.user_id),
+    env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at, person_id) VALUES (?, ?, 'young_no', 'user', ?, ?, ?)`).bind(newId('m_'), owner.id, y.user_id, now(env), y.user_id)]);
   return youngQueue(request, env);
 }
 
-/** For when an account goes: theirs, or the one of whoever looked after somebody. */
+/** For when an account goes. */
 export const leavingYoung = (env, id) => [
   env.DB.prepare('DELETE FROM young_people WHERE user_id = ?').bind(id),
   env.DB.prepare('DELETE FROM young_saves WHERE user_id = ?1 OR track_id IN (SELECT id FROM tracks WHERE user_id = ?1)').bind(id),
-  env.DB.prepare('UPDATE young_people SET parent_id = NULL, agreed_at = NULL, checked_by = NULL, checked_at = NULL, may_post = 0 WHERE parent_id = ?').bind(id),
   env.DB.prepare('DELETE FROM shelf WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)').bind(id),
 ];

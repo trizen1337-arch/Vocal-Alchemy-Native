@@ -300,9 +300,9 @@ export async function signup(request, env, google = null, input = null) {
   const group = younger(classifyBirthday(b.dateOfBirth, now(env)), said?.band ?? 'unknown');
   const young = isMinor(group);
   const opens = young && groupsOpen(env).includes(group);
-  // A parent's yes hangs on an account with a password of its own, and Deivox keeps no email address of anybody under 18.
+  // Deivox keeps no email address of anybody under 18, and Google would bring theirs.
   if (opens && google) fail(403, 'young_password', 'Under 18, join with a handle and a password instead of Google');
-  if (opens) requireOpenPlace(request, env); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
+  if (opens) requireOpenPlace(request, env, group); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
   // Apps from before this was asked don't say, and those are for making music.

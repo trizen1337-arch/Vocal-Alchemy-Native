@@ -83,7 +83,7 @@ internal fun Deed.words(): String {
         "kidshelf" -> "put $it on the shelf for children"
         "unkidshelf" -> "took $it off the shelf for children"
         "young_ok" -> "approved the guardian agreement for $it"
-        "young_no" -> "sent the guardian agreement for $it back"
+        "young_no" -> "sent $it back to ask a parent again"
         "official" -> "made $it a Deivox playlist"
         "unofficial" -> "gave $it back as a normal playlist"
         "beatday" -> "made $it the beat of the day"

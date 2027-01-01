@@ -8,7 +8,7 @@ import { RULES } from './rules.js';
 import { runAll } from './notices.js';
 import { openEnrollmentSql } from './enrollmentPolicy.js';
 import { tellTeam } from './team.js';
-import { REASON as SAFETY, deskOn, takeIn } from './safety.js';
+import { REASON as SAFETY, deskOn, oneIsEnough, takeIn } from './safety.js';
 
 /** A takedown contact that is really an address. */
 export const hasContact = (env) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.TAKEDOWN_CONTACT || '');
@@ -54,6 +54,8 @@ export async function target(env, type, id) {
 /** Statements that move something to [status], with what hangs on it. */
 export function setStatus(env, type, t, row, status) {
   const live = (s) => s === 'live';
+  // A song by somebody under 18 never goes where the others are (young.js).
+  if (type === 'track' && row.kind === 'young' && live(status)) status = 'young';
   const at = now(env);
   return [
     env.DB.prepare(`UPDATE ${t.table} SET status = ?${t.touched ? ', touched_at = ?' : ''}${t.files ? ', removed_at = ?' : ''} WHERE id = ?`)
@@ -95,7 +97,7 @@ export async function report(request, env) {
   const n = (await env.DB.prepare(
     `SELECT COUNT(DISTINCT reporter_id) n FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open'`,
   ).bind(type, id).first()).n;
-  const hides = ['track', 'beat', 'comment', 'message', 'room_message', 'playlist'].includes(type) && n >= RULES.autoHideReports && row.status === 'live';
+  const hides = ['track', 'beat', 'comment', 'message', 'room_message', 'playlist'].includes(type) && ((row.status === 'live' && n >= RULES.autoHideReports) || (type === 'track' && row.status === 'young' && (n >= RULES.autoHideReports || await oneIsEnough(env, viewer, id))));
   if (hides) await runAll(env, setStatus(env, type, t, row, 'hidden'));
   if (made.meta.changes && (n === 1 || hides)) await tellTeam(env, { not: [viewer.id, row[t.owner]] });
   return json({ ok: true, hidden: hides }, 201);

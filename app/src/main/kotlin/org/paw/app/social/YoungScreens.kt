@@ -5,34 +5,40 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
 /** Every newly added route is excluded from the restricted shell by default. */
 internal fun youngAllows(access: YoungAccess?, route: Route): Boolean = when {
-    access == null -> route != Route.YoungPost
+    access == null -> route != Route.YoungPost && route != Route.YoungChat
     route == Route.YoungPost -> access.canPost
+    route == Route.YoungChat -> access.canChat
     else -> route in setOf(Route.Shelf, Route.Problem, Route.Credits, Route.Security, Route.TwoStep, Route.NewPassword)
 }
 
-private data class YoungSong(val id: String, val title: String, val artist: String, val length: Long, val saved: Boolean) {
+private data class YoungSong(val id: String, val title: String, val artist: String, val length: Long, val saved: Boolean, val ours: Boolean) {
     companion object {
-        fun from(o: JSONObject) = YoungSong(o.getString("id"), o.optString("title"), o.optString("artist"), o.optLong("durationMs"), o.optBoolean("saved"))
+        fun from(o: JSONObject) = YoungSong(o.getString("id"), o.optString("title"), o.optString("artist"), o.optLong("durationMs"), o.optBoolean("saved"), o.optBoolean("ours"))
     }
 }
 private fun JSONObject.youngSongs() = list("songs", YoungSong::from)
@@ -58,21 +64,22 @@ private fun YoungSongRow(session: SocialSession, song: YoungSong, shelf: Boolean
 
 @Composable
 private fun YoungWaiting(session: SocialSession, access: YoungAccess) {
-    var code by remember(access) { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    var email by remember(access) { mutableStateOf("") }
+    var again by remember(access) { mutableStateOf(false) }
+    val known = access.group in setOf("13_15", "16_17")
     Panel {
-        when (access.state) {
-            "parent" -> if (access.group in setOf("13_15", "16_17")) {
+        when {
+            access.state == "asked" && !again -> {
+                Text("We wrote to your parent or guardian", style = Type.title)
+                Text("Ask them to open the mail from Deivox and say yes. It can land in their spam folder. The link works for 7 days.", style = Type.body)
+                Push("Send it again, or to another address", { again = true }, Modifier.fillMaxWidth(), look = Look.Quiet)
+            }
+            known && access.state in setOf("parent", "asked") -> {
                 Text("Ask a parent or guardian", style = Type.title)
-                Text("They need their own Deivox account. Give them this code to enter in Settings. Deivox checks their permission before your account opens.", style = Type.body)
-                code?.let { value ->
-                    Text(value, style = Type.h1)
-                    Text("The code works once, for one hour.", style = Type.small)
-                    Push("Copy code", { copy(context, value) }, Modifier.fillMaxWidth(), look = Look.Quiet)
-                }
-                Push(if (code == null) "Make a code" else "Make a new code", { session.call { code = session.api.post("/v1/me/young/code").getString("code") } }, Modifier.fillMaxWidth())
-            } else Text("Accounts aren't open to your age group.", style = Type.title)
-            "check" -> { Text("Almost there", style = Type.title); Text("Your parent or guardian said yes. A person at Deivox needs to check before your account opens.", style = Type.body) }
+                Text("Type in their email address. We send them a link where they say yes, and decide whether you can post songs and use the chat. We don't keep the address.", style = Type.body)
+                Labeled("Their email address", email, { email = it }, maxLength = 254, type = KeyboardType.Email)
+                Push("Send it", { session.call { session.api.post("/v1/me/young/parent", "email" to email.trim()); session.refreshMe(); session.message = "Sent" } }, Modifier.fillMaxWidth(), enabled = Regex("\\S+@\\S+\\.\\S+").matches(email.trim()))
+            }
             else -> { Text("Accounts aren't open to your age group", style = Type.title); Text("Your studio works on this device. Your songs stay available to save or delete under Me. If your age is wrong, use Something isn't working. Please don't send identity documents.", style = Type.body) }
         }
         Push("Look again", { session.refreshMe() }, Modifier.fillMaxWidth(), look = Look.Quiet)
@@ -94,6 +101,7 @@ fun YoungSongsPage(session: SocialSession) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!access.open) YoungWaiting(session, access)
             else {
+                if (access.canChat) Push("Open the chat", { session.open(Route.YoungChat) }, Modifier.fillMaxWidth())
                 var list by remember(access) { mutableStateOf("new") }
                 val data = session.load("young-songs-${access.group}-$list") { session.api.get("/v1/young/songs?list=$list") }
                 var extra by remember(list, data.value) { mutableStateOf(emptyList<YoungSong>()) }
@@ -104,7 +112,10 @@ fun YoungSongsPage(session: SocialSession) {
                 Ready(data) { d ->
                     val all = d.youngSongs() + extra
                     if (all.isEmpty()) Text("No songs here yet.", style = Type.body)
-                    for (s in all.distinctBy { it.id }) YoungSongRow(session, s) {
+                    val shown = all.distinctBy { it.id }
+                    for ((i, s) in shown.withIndex()) {
+                        if (list == "new" && s.ours != shown.getOrNull(i - 1)?.ours) Text(if (s.ours) "From people your age" else "More clean songs", style = Type.title)
+                        YoungSongRow(session, s) {
                         Push(if (s.saved) "Remove from kept" else "Keep song", {
                             session.call {
                                 val path = "/v1/young/songs/${s.id}/save"
@@ -114,6 +125,7 @@ fun YoungSongsPage(session: SocialSession) {
                             }
                         }, Modifier.fillMaxWidth(), look = Look.Quiet)
                         TextAction("Report song", { session.report("track", s.id) })
+                        }
                     }
                     cursor?.let { after -> Push("More songs", { session.call { val next = session.api.get("/v1/young/songs?list=$list&before=$after"); extra = extra + next.youngSongs(); cursor = next.optLong("next").takeIf { it > 0 } } }, Modifier.fillMaxWidth(), look = Look.Quiet) }
                 }
@@ -161,7 +173,8 @@ fun YoungMePage(session: SocialSession) {
                 }
             }
             Text("Your account", style = Type.title)
-            if (access.open) Text("Nobody can write to you, follow you or comment on your songs here.", style = Type.body)
+            if (access.open) Text("Nobody can write to you privately, follow you or comment on your songs. Your parent or guardian decides whether you can post songs (${if (access.canPost) "on" else "off"}) and use the chat (${if (access.canChat) "on" else "off"}). They can get a new link for that at ${session.api.url("/parent").substringAfter("://")}.", style = Type.body)
+            if (access.canChat) MenuRow("Show everyone in the chat again", Glyph.Eye, about = "Brings back people you hid") { session.call { session.api.delete("/v1/young/hidden"); session.message = "Everyone shows again" } }
             MenuRow("Sign-in and safety", Glyph.Shield, arrow = true) { session.open(Route.Security) }
             MenuRow("House rules", Glyph.Shield) { openLink(context, session.api.url("/rules")) }
             MenuRow("Privacy", Glyph.Lock) { openLink(context, session.api.url("/privacy")) }
@@ -188,6 +201,7 @@ fun YoungPostPage(session: SocialSession) {
             else {
                 Text(m.file.name, style = Type.title)
                 TextAction("Change song", { if (!sending) { mix = null; mine = false; clean = false; safe = false } })
+                Text("Only other people under 18 on Deivox can hear it, and they see your handle. Nobody can comment. If somebody reports it, it comes down until a person has looked.", style = Type.small)
                 Labeled("Title", title, { title = it }, maxLength = 60, capitals = true)
                 SwitchRow("This is my own song", mine) { mine = it }
                 SwitchRow("No explicit words", clean) { clean = it }
@@ -217,39 +231,57 @@ fun YoungPostPage(session: SocialSession) {
     }
 }
 
-// The words and version are shared with web/public/js/young.js and ages.js.
-internal val parentCovers = listOf(
-    "I am their parent or legal guardian, and I am 18 or over.",
-    "They get a Deivox account that hears songs and uses the studio. No chats, comments, follows, links, battles or anything to buy, and nobody can write to them.",
-    "Deivox keeps their handle, a scrambled password, their age group, the songs they keep and the songs they post. Their birthday is not kept, and neither is what they play.",
-    "Posting songs is off until I switch it on. It is only for 16 and 17.",
-    "I can take my yes back or delete the account at any time.",
-)
+/** The open rooms of Deivox. The server leaves out what doesn't fit, both ways (youngRooms.js there). */
+@Composable
+fun YoungChatPage(session: SocialSession) {
+    if (session.young?.canChat != true) return
+    val rooms = session.load("young-rooms") { session.api.get("/v1/young/rooms") }
+    var at by remember { mutableStateOf<String?>(null) }
+    Page("Chat", session) {
+        Ready(rooms) { d ->
+            val list = d.list("rooms") { it.getString("id") to it.optString("name") }
+            val room = at ?: list.firstOrNull()?.first
+            Column(Modifier.fillMaxSize()) {
+                if (list.size > 1) Row(Modifier.padding(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, name) in list) Push(name, { at = id }, Modifier.weight(1f), look = if (room == id) Look.Main else Look.Quiet) }
+                if (room == null) Text("No room is open. Look again later.", Modifier.padding(16.dp), style = Type.body) else key(room) { YoungRoom(session, room) }
+            }
+        }
+    }
+}
+
+private data class YoungLine(val id: String, val by: String, val body: String, val at: Long, val mine: Boolean)
+private fun JSONObject.youngLines() = list("messages") { YoungLine(it.getString("id"), it.optString("by"), it.optString("body"), it.optLong("at"), it.optBoolean("mine")) }
 
 @Composable
-fun ParentPage(session: SocialSession) {
-    val data = session.load("young-parent") { session.api.get("/v1/parent") }
-    var code by remember { mutableStateOf("") }
-    var yes by remember { mutableStateOf(false) }
-    Page("Someone young you look after", session) {
-        Ready(data) { d -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!d.optBoolean("on")) Text("Accounts for people under 18 are switched off.", style = Type.body)
-            else Panel {
-                Text("Say yes for someone", style = Type.title)
-                Labeled("Their code", code, { code = it }, maxLength = 9)
-                for (word in parentCovers) Text(word, style = Type.small)
-                SwitchRow("All of this is right, and I say yes", yes) { yes = it }
-                Push("Say yes for them", { session.guarded { data.value = session.api.post("/v1/parent", "code" to code, "agreed" to true, "words" to "1"); code = ""; yes = false } }, Modifier.fillMaxWidth(), enabled = yes && code.count { it.isLetterOrDigit() } == 8)
+private fun YoungRoom(session: SocialSession, id: String) {
+    val path = "/v1/young/rooms/$id/messages"
+    val data = session.load("young-room-$id") { session.api.get(path) }
+    var text by remember { mutableStateOf("") }
+    var older by remember { mutableStateOf(emptyList<YoungLine>()) }
+    var next by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(id) { while (true) { delay(10_000); data.again() } }
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Grown-ups write here too. Keep to music, and never say how old you are or where you live. If somebody asks, report it and tell your parent. Links, other apps and explicit words are left out, but a filter misses things.", style = Type.small)
+        Ready(data) { d ->
+            val now = d.youngLines()
+            val all = older.filter { o -> now.none { it.id == o.id } } + now
+            val before = if (older.isEmpty()) d.optLong("next").takeIf { it > 0 } else next
+            before?.let { b -> Push("Earlier", { session.call { val r = session.api.get("$path?before=$b"); older = r.youngLines() + older.ifEmpty { now }; next = r.optLong("next").takeIf { it > 0 } } }, Modifier.fillMaxWidth(), look = Look.Quiet) }
+            if (all.isEmpty()) Text("Quiet right now. Say what you're working on.", style = Type.body)
+            for (m in all) Column {
+                Text("${if (m.mine) "You" else m.by}, ${ago(m.at)}", style = Type.small)
+                Text(m.body, style = Type.body)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (m.mine) TextAction("Delete", { session.call { session.api.delete("$path/${m.id}"); older = older.filter { it.id != m.id }; data.again() } })
+                    else {
+                        TextAction("Report", { session.report("room_message", m.id) })
+                        TextAction("Hide ${m.by}", { session.ask("Hide everything from ${m.by}?", "They no longer see what you write either. You can bring everyone back under Me.", "Hide", danger = false) { session.call { session.api.put("$path/${m.id}/hide"); older = older.filter { it.by != m.by }; data.again() } } })
+                    }
+                }
             }
-            for (person in d.list("people") { it }) Panel {
-                val h = person.getString("handle")
-                Text("@$h", style = Type.title)
-                Text(if (person.optBoolean("open")) "Approved" else "Waiting for Deivox to check", style = Type.small)
-                if (d.optBoolean("on") && person.optBoolean("open") && person.optString("group") == "16_17") SwitchRow("May post songs", person.optBoolean("mayPost"), about = "Everyone on Deivox can hear them. Nobody can comment or write.") { on -> session.guarded { data.value = session.api.patch("/v1/parent/$h", "mayPost" to on) } }
-                Push("Take back my yes", { session.ask("Take back your yes?", "Their account waits for a parent again, and posted songs come down.", "Take it back") { session.guarded { session.api.delete("/v1/parent/$h"); data.again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
-                Push("Delete the account", { session.ask("Delete this account?", "The account and posted songs are deleted for good. Studio projects stay on their device.", "Delete it all") { session.guarded { session.api.post("/v1/parent/$h/delete"); data.again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
-            }
-        } }
+        }
+        Labeled("Your message", text, { text = it }, maxLength = 400, capitals = true)
+        Push("Send", { session.call { session.api.post(path, "body" to text.trim()); text = ""; data.again() } }, Modifier.fillMaxWidth(), enabled = text.isNotBlank())
     }
 }
 
@@ -259,13 +291,12 @@ fun YoungPeoplePage(session: SocialSession) {
     val data = session.load("young-people") { session.api.get("/v1/admin/young") }
     Page("Young people", session) {
         Ready(data) { d -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Approve only after checking that the grown-up is their parent or legal guardian. A code alone is not proof. Do not collect identity documents here.", style = Type.body)
+            Text("A yes comes from whoever reads the address they gave. Nobody has checked that it's a parent. Send somebody back if you doubt it. Don't ask for papers.", style = Type.body)
             for (p in d.list("people") { it }) Panel {
                 val h = p.getString("handle")
-                Text("@$h — ${p.optString("group")}", style = Type.title)
-                Text("Parent or guardian: @${p.optString("parent")}", style = Type.small)
-                if (d.optBoolean("on") && !p.optBoolean("open")) Push("Approve", { session.ask("Open @$h?", "Confirm you have verified their parent or guardian.", "Open it", danger = false) { session.guarded { data.value = session.api.post("/v1/admin/young", "handle" to h, "ok" to true) } } }, Modifier.fillMaxWidth())
-                Push("Send back for permission", { session.ask("Send @$h back?", "The account waits for a parent again.", "Send back") { session.guarded { data.value = session.api.post("/v1/admin/young", "handle" to h, "ok" to false) } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
+                Text("@$h, ${p.optString("group").replace("_", " to ")}", style = Type.title)
+                Text(if (p.optBoolean("open")) "Said yes. Posting is ${if (p.optBoolean("mayPost")) "on" else "off"}, the chat is ${if (p.optBoolean("mayChat")) "on" else "off"}." else "Waits for an answer.", style = Type.small)
+                Push("Send them back", { session.ask("Send @$h back?", "Their account waits for a parent again. Their songs and messages come down.", "Send back") { session.guarded { data.value = session.api.post("/v1/admin/young", "handle" to h, "ok" to false) } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
             }
         } }
     }
