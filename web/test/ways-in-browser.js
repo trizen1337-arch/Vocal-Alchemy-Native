@@ -8,6 +8,8 @@ const playwright = createRequire(import.meta.url)('playwright'), [kind = 'chromi
 const browser = await playwright[kind].launch({ executablePath: process.env.BROWSER_AT });
 const town = await start();
 const demo = async (path, body = {}) => (await fetch(`http://127.0.0.1:${town.town}${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+// WebKit says this when a page is left while the studio is still on its way. Nothing of it stays on the next page.
+const LEFT = /both async and sync fetching of the wasm failed|(^|TypeError: )Load failed$/;
 const PASS = 'four words in here';
 try {
   await demo('/demo/join');
@@ -15,7 +17,7 @@ try {
   try {
   const phone = async () => {
     const ctx = await browser.newContext({ ...playwright.devices[kind === 'webkit' ? 'iPhone 13' : 'Pixel 7'] }), p = await ctx.newPage(); open.push(p);
-    p.setDefaultTimeout(30_000); p.on('pageerror', (e) => errors.push(e.message));
+    p.setDefaultTimeout(30_000); p.on('pageerror', (e) => { if (!LEFT.test(e.message)) errors.push(e.message); });
     return Object.assign(p, {
       say: (t) => p.getByRole('heading', { name: t, exact: true }).waitFor(),
       tap: (t) => p.getByRole('button', { name: t, exact: true }).click(),

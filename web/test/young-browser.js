@@ -109,7 +109,7 @@ try {
   await kid.locator('.lessonrow').first().click();
   await kid.getByRole('heading', { name: 'Never say who you are or where you live.' }).waitFor();
   await shot(kid, 'lesson-safe');
-  for (let n = 0; n < 3; n++) await kid.getByRole('button', { name: 'Next', exact: true }).click();
+  for (let n = 2; n <= 4; n++) { await kid.getByRole('button', { name: 'Next', exact: true }).click(); await kid.getByText(`Step ${n} of 4`, { exact: true }).waitFor(); }
   await kid.getByText(/call or text 988/).waitFor();
   await kid.getByRole('button', { name: 'Next lesson', exact: true }).click();
   await kid.getByRole('heading', { name: 'Tap the message.' }).waitFor();
