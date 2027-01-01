@@ -72,6 +72,6 @@ People read "The mail didn't go out. Try again in a while". The log has Cloudfla
 | `E_SENDER_NOT_VERIFIED` | `MAIL_FROM` isn't in `allowed_sender_addresses` |
 | `E_RECIPIENT_PLAN_RESTRICTED` | the account isn't on Workers Paid |
 | `E_RECIPIENT_SUPPRESSED` | mail to them came back before, or they reported it |
-| `E_DAILY_LIMIT_EXCEEDED` | new accounts start with a small daily number, which Cloudflare doesn't publish. Ask for more under Manage account > Settings > Limits |
+| `E_DAILY_LIMIT_EXCEEDED` | 200 mails a day on Jan 1, 2027 (`GET /accounts/{account}/email/sending/limits`), for the test and live servers together. Enough for a start, not for a rush. Ask for more under Manage account > Settings > Limits |
 
 Read on Jan 1, 2027 in Cloudflare's Email Service docs (limits, send bindings, Workers API, logs, metrics) and its API description.
