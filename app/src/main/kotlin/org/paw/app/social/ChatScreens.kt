@@ -218,7 +218,7 @@ fun ChatPage(session: SocialSession, handle: String) {
                 }
             }
             val muted = s.talk?.muted == true
-            MoreMenu(listOf(
+            MoreMenu(listOf<Pair<String, () -> Unit>>(
                 "See their page" to { session.open(Route.ProfilePage(handle)) },
                 "Call to battle" to { session.open(Route.GetVerse(Goal.CallOut(handle))) },
                 "Work on a song together" to { session.open(Route.NewCollab(handle)) },
