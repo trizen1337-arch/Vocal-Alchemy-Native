@@ -86,3 +86,22 @@ test('an error line never names a person', async () => {
   const r = await ask('/v1/messages/somebody', {}, env(() => { throw new Error('down'); })); console.error = was;
   assert.equal(r.status, 502); assert.equal(said.length, 1); assert.ok(!said[0].includes('somebody')); assert.match(said[0], /\/v1\/messages/);
 });
+
+test('the page for people from BandLab is hidden until it is switched on', async () => {
+  for (const off of [undefined, '', 'false']) assert.equal(await (await ask('/from-bandlab', {}, { ...env(), FROM_BANDLAB: off })).text(), 'file /from-bandlab');
+  const e = { ...env(), FROM_BANDLAB: 'true' }, r = await ask('/from-bandlab', {}, e), text = await r.text();
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /^text\/html/); assert.equal(e.asked.length, 0);
+  assert.equal(await (await ask('/from-bandlab', { method: 'HEAD' }, e)).text(), '');
+  assert.match(r.headers.get('content-security-policy'), /default-src 'none'/); assert.doesNotMatch(text, /<script/);
+});
+test('it promises what the owner promised, and nothing more', async () => {
+  const text = await (await ask('/from-bandlab', {}, { ...env(), FROM_BANDLAB: 'true' })).text();
+  const lasting = text.match(/[^.>"]*\b(always|forever|for good|never)\b[^.<"]*/gi).map((x) => x.trim());
+  assert.ok(lasting.length); for (const x of lasting) assert.match(x, /^(Recording( in Deivox)? and exporting( your songs)? to your own device will always be free|Do this even if you never join Deivox)$/);
+  assert.match(text, /can change as Deivox grows/); assert.doesNotMatch(text, /\$\d|membership is/i);
+});
+test('nothing of the app leads to it while it is hidden, and what opens offline stays the app', () => {
+  const src = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
+  assert.ok(src('sw.js').includes("url.pathname === '/from-bandlab'"));
+  for (const f of ['index.html', 'js/app.js', 'js/get.js', 'js/shop.js', 'js/account.js']) assert.ok(!src(f).includes('from-bandlab'), f);
+});
