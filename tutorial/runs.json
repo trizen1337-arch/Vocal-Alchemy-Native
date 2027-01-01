@@ -1,1 +1,20 @@
-[{"script":"tour","ref":"f606b60f22b91d85af345484b8896fb3eb68b9ef","dpr":"1","parts":"walk"}]
+[
+{
+"script": "tour",
+"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
+"dpr": "1",
+"parts": "join,song,voice,post,bandlab"
+},
+{
+"script": "tour",
+"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
+"dpr": "1",
+"parts": "quick"
+},
+{
+"script": "tour",
+"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
+"dpr": "1",
+"parts": "drums,notes"
+}
+]
