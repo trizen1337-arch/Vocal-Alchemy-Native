@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'claude/teens-and-join', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'claude/teens-and-join', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'integration/beta8-founder-testing', 'opencode/profile-image-editor']
     paths: ['social/**', 'desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - run: npm test
         working-directory: web
       - name: Desktop host tests for candidate
-        if: endsWith(github.ref, '-candidate')
+        if: (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing')
         run: node --test desktop/*.test.cjs
   pictures:
     runs-on: ubuntu-24.04
@@ -241,7 +241,7 @@ jobs:
           node --no-warnings test/identity-browser.js
           node --no-warnings test/google-handoff-browser.js
       - name: Sharing, authentication and download regression
-        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') || github.ref == 'refs/heads/codex/beta6-staging' || endsWith(github.ref, '-candidate')) && matrix.browser == 'chromium'
+        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') || github.ref == 'refs/heads/codex/beta6-staging' || (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing')) && matrix.browser == 'chromium'
         working-directory: web
         run: |
           node --no-warnings test/public-sharing-browser.js
@@ -273,11 +273,11 @@ jobs:
         working-directory: web
         run: mkdir -p /tmp/look && node --no-warnings test/family-pages-browser.js /tmp/look ${{ matrix.browser }}
       - name: Youth on the synthetic test server
-        if: always() && endsWith(github.ref, '-candidate') && matrix.browser == 'chromium'
+        if: always() && (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing') && matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/young-browser.js
       - name: Two-account Studio Library on the synthetic test server
-        if: always() && endsWith(github.ref, '-candidate') && matrix.browser == 'chromium'
+        if: always() && (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing') && matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/studio-library-browser.js
       - name: Flows
@@ -301,7 +301,7 @@ jobs:
         run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
   # The site as it is live, opened signed out, with [live] in the message. [staging-look] does the same at the test server's.
   live:
-    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[staging-look]')
+    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[staging-look]') || contains(github.event.head_commit.message, '[founder-look]')
     strategy:
       fail-fast: false
       matrix:
@@ -316,8 +316,8 @@ jobs:
       - working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser == 'webkit' && 'webkit' || 'chromium' }}
       - working-directory: web
-        run: node --no-warnings test/live.js https://${{ contains(github.event.head_commit.message, '[staging-look]') && 'deivox-staging' || 'deivox' }}.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
-      - if: contains(github.event.head_commit.message, '[staging-look]') == false
+        run: node --no-warnings test/live.js https://${{ contains(github.event.head_commit.message, '[founder-look]') && 'deivox-founder' || contains(github.event.head_commit.message, '[staging-look]') && 'deivox-staging' || 'deivox' }}.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
+      - if: contains(github.event.head_commit.message, '[live]')
         working-directory: web
         run: node --no-warnings test/live.js https://deivox.win /tmp/look-win ${{ matrix.browser }}
       - if: always()
@@ -340,9 +340,10 @@ jobs:
   # The built site as files on a branch of its own, for src/hosted.js to copy.
   # Only when asked for with [site] in the message, and only when all is well.
   # [staging-site] puts it in a branch of its own, for the test server; the live site's branch stays as it is.
+  # [founder-site] is the owner's acceptance copy, only from its own branch, with the lessons switched on.
   site:
     needs: [tests, studio, tour, look]
-    if: contains(github.event.head_commit.message, '[site]') || contains(github.event.head_commit.message, '[staging-site]')
+    if: contains(github.event.head_commit.message, '[site]') || contains(github.event.head_commit.message, '[staging-site]') || (contains(github.event.head_commit.message, '[founder-site]') && github.ref == 'refs/heads/integration/beta8-founder-testing')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -352,7 +353,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: studio, path: web/public/studio }
       - run: |
-          cp -r web/public /tmp/site && cd /tmp/site
+          cp -r web/public /tmp/site
+          if ${{ contains(github.event.head_commit.message, '[founder-site]') }}; then node web/founder-lessons.mjs /tmp/site; fi
+          cd /tmp/site
           # The social server of the same commit, and the website's own Worker, ride along in one file, so that putting it live takes exactly what was tested.
           node -e '
             const fs = require("fs"), p = require("path"), root = process.argv[1], out = {};
@@ -366,18 +369,19 @@ jobs:
             console.log(all.length, "files,", Math.round(all.reduce((n, x) => n + x[1], 0) / 1e6), "MB");'
           git init -q -b site && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "The website built from ${GITHUB_SHA}"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:${{ contains(github.event.head_commit.message, '[staging-site]') && 'claude/deivox-staging-site' || 'claude/deivox-web-site' }}
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:${{ contains(github.event.head_commit.message, '[founder-site]') && 'claude/deivox-founder-site' || contains(github.event.head_commit.message, '[staging-site]') && 'claude/deivox-staging-site' || 'claude/deivox-web-site' }}
           echo "SITE $(git rev-parse HEAD)"
 
   desktop:
     needs: [tests, studio]
-    if: endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/deivox-release-consolidation' || (github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]'))
+    if: (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing') || github.ref == 'refs/heads/integration/deivox-release-consolidation' || (github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]'))
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/windows-package.yml
     with:
-      windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' || endsWith(github.ref, '-candidate') }}
+      founder: ${{ github.ref == 'refs/heads/integration/beta8-founder-testing' }}
+      windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' || (endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing') }}
     secrets:
       WIN_CSC_LINK: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_LINK || '' }}
       WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_KEY_PASSWORD || '' }}

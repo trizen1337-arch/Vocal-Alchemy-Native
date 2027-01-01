@@ -1331,6 +1331,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 object BuildDefaults {
     val SERVER = when {
         org.paw.app.BuildConfig.OFFLINE_PREVIEW -> ""
+        org.paw.app.BuildConfig.FOUNDER_TEST -> "https://deivox-social-founder.risingsunresell.workers.dev"
         org.paw.app.BuildConfig.STAGING_PREVIEW -> "https://deivox-social-staging.risingsunresell.workers.dev"
         else -> "https://deivox-social.risingsunresell.workers.dev"
     }

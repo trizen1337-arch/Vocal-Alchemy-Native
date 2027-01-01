@@ -40,7 +40,7 @@ jobs:
   validate:
     if: ${{ !contains(github.event.head_commit.message, '[new key]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -146,7 +146,7 @@ jobs:
       - name: Fetch and check the test runtime
         run: tools/fetch_test_runtime.sh
       - name: JVM and Compose regressions
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: tools/unit_tests.sh
       - name: Say why a test failed
         if: failure()

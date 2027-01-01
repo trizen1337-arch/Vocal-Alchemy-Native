@@ -1,0 +1,16 @@
+// The owner's acceptance website for Beta 8 (docs/beta8-release/FOUNDER-BUILD-HANDOFF.md). Use it by name:
+// --config wrangler.founder.jsonc. No route: deivox.win must never be attached by it. NOT PUT UP until the owner says yes.
+{
+  "name": "deivox-founder",
+  "main": "src/hosted.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
+  // SITE: the commit of claude/deivox-founder-site to show. FROM_BANDLAB and BRING_NOTICE are not set: off.
+  "vars": { "SITE": "" },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "deivox-site-founder" }],
+  "services": [{ "binding": "SOCIAL", "service": "deivox-social-founder" }],
+  // Copies the site over, 40 files a minute, and is taken off once it is there.
+  "triggers": { "crons": ["* * * * *"] }
+}

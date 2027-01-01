@@ -5,7 +5,7 @@
 name: Core loop checks
 on:
   push:
-    branches: ['codex/beta7-candidate', 'codex/beta6-staging', 'claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'codex/beta6-staging', 'claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'integration/beta8-founder-testing', 'opencode/profile-image-editor']
 permissions:
   contents: read
 concurrency:
@@ -57,8 +57,9 @@ jobs:
       - name: The song's own tests
         if: contains(github.event.head_commit.message, '[model]')
         run: |
-          ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.model.*' --tests 'org.paw.app.snap.List*' --tests 'org.paw.app.snap.BeatPage*' --tests '*say_the_sound*' --tests 'org.paw.app.barvis.*' --tests 'org.paw.app.snap.Barvis*' --tests 'org.paw.app.snap.Tracks*'
+          ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaTestHeap=1g :app:testDebugUnitTest --tests 'org.paw.app.model.*' --tests 'org.paw.app.snap.List*' --tests 'org.paw.app.snap.BeatPage*' --tests '*say_the_sound*' --tests 'org.paw.app.barvis.*' --tests 'org.paw.app.snap.Barvis*' --tests 'org.paw.app.snap.Tracks*'
           grep -rhoE "FILE [A-Za-z0-9+/=]+" app/build/test-results | sed 's/^/APP/' || true
+          python3 tools/heap_report.py app/build/unit-gc.log
       # [again] draws them over and over on a machine kept busy, to catch what only goes wrong now and then.
       - name: Draw them again and again
         if: contains(github.event.head_commit.message, '[again]')
@@ -123,7 +124,7 @@ jobs:
   build:
     if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -164,7 +165,7 @@ jobs:
       - name: Compile preview APK
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
       - name: Compile Play Kotlin without the age SDK for Beta 7
-        if: endsWith(github.ref, '-candidate')
+        if: endsWith(github.ref, '-candidate') || github.ref == 'refs/heads/integration/beta8-founder-testing'
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       - name: Name, icon and ID as packaged
         run: |
@@ -197,6 +198,30 @@ jobs:
           name: engine-symbols
           path: app/build/intermediates/merged_native_libs/debug/**/arm64-v8a/libpaw-engine.so
           if-no-files-found: warn
+      # The owner's acceptance copy: a release build, as people get it, with an ID, a songs folder and a server of
+      # its own. Signed with the preview key in the repo, never the owner's.
+      - name: Compile the founder test APK
+        if: github.ref == 'refs/heads/integration/beta8-founder-testing'
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -PvaFounder=true :app:assembleRelease
+          mkdir -p /tmp/founder && apk=/tmp/founder/Deivox-Test-Android.apk && cp app/build/outputs/apk/release/app-release.apk "$apk"
+          t="$ANDROID_HOME"/build-tools/36.0.0
+          "$t"/aapt2 dump badging "$apk" > /tmp/founder.txt
+          grep -E "^package|^application-label:" /tmp/founder.txt | sed 's/^/FOUNDER /'
+          grep -q "^package: name='com.deivox.founder'" /tmp/founder.txt && grep -q "^application-label:'Deivox Test'" /tmp/founder.txt
+          if grep -iE "vending.BILLING|^application-debuggable" /tmp/founder.txt; then exit 1; fi
+          rm -rf /tmp/fdex && mkdir /tmp/fdex && unzip -qo "$apk" 'classes*.dex' -d /tmp/fdex
+          grep -qa "deivox-social-founder.risingsunresell.workers.dev" /tmp/fdex/*.dex
+          # Neither the live server, nor the other test server, nor Google's age check.
+          if grep -qaE "deivox-social(-staging)?\.risingsunresell|play/agesignals" /tmp/fdex/*.dex; then echo "Something of another copy is in it"; exit 1; fi
+          "$t"/apksigner verify --print-certs "$apk" | grep "SHA-256" | head -1 | tee /tmp/fsigner.txt | sed 's/^/FOUNDER /'
+          want=$(keytool -list -v -keystore app/deivox-debug.keystore -storepass android 2>/dev/null | grep "SHA256:" | head -1 | sed 's/.*SHA256: *//; s/://g' | tr 'A-F' 'a-f')
+          test -n "$want" && grep -q "$want" /tmp/fsigner.txt
+          (cd /tmp/founder && echo "$GITHUB_SHA" > COMMIT.txt && sha256sum Deivox-Test-Android.apk | tee SHA256SUMS.txt | sed 's/^/FOUNDER /' && wc -c Deivox-Test-Android.apk | sed 's/^/FOUNDER /')
+      - name: Upload the founder test APK
+        if: github.ref == 'refs/heads/integration/beta8-founder-testing'
+        uses: actions/upload-artifact@v4
+        with: { name: Deivox-Test-Android, path: /tmp/founder, retention-days: 90 }
       - name: JVM and Compose tests
         shell: bash
         run: |
@@ -218,6 +243,9 @@ jobs:
         if: failure()
         shell: bash
         run: python3 tools/test_failures.py app/build/test-results | head -150 || true
+      - name: What the tests kept in memory
+        if: always()
+        run: python3 tools/heap_report.py app/build/unit-gc.log || true
       - name: Print a few screens into the log
         if: always()
         shell: bash

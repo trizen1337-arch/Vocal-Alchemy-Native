@@ -450,6 +450,7 @@ class ProjectStore(
             "com.deivox" -> "Deivox"
             "com.deivox.preview" -> "DeivoxPreview"
             "com.deivox.studio.preview" -> "DeivoxStudioPreview"
+            "com.deivox.founder" -> "DeivoxTest"
             else -> OLD_FOLDER
         }
     }

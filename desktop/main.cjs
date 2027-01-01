@@ -1,6 +1,7 @@
 const { app, BrowserWindow, session, dialog, shell } = require('electron');
 const path = require('node:path');
-const home = 'https://deivox.risingsunresell.workers.dev';
+// The owner's acceptance copy is packed with a `deivoxHome` of its own (founder-build.yml); nobody else's has one.
+const home = require('./package.json').deivoxHome || 'https://deivox.risingsunresell.workers.dev';
 function trusted(url) {
   try { return new URL(url).origin === home; } catch { return false; }
 }

@@ -9,6 +9,10 @@ on:
       studio_run:
         type: string
         default: ''
+      founder:
+        description: The owner's acceptance copy, which stands beside the real app and talks to its own test server
+        type: boolean
+        default: false
     secrets:
       WIN_CSC_LINK:
         required: false
@@ -72,6 +76,11 @@ jobs:
           cp ../web/public/icons/icon-512.png icon.png
           npm install --save-dev --save-exact --no-audit --no-fund electron@latest electron-builder@latest
           node --check main.cjs
+      - name: Make it the founder test copy
+        if: inputs.founder
+        run: |
+          npm pkg set name=deivox-test productName="Deivox Test" build.appId=com.deivox.desktop.founder deivoxHome=https://deivox-founder.risingsunresell.workers.dev
+          node ../web/founder-lessons.mjs ../web/public
       - name: Verify the bundled studio
         run: |
           test -s ../web/public/studio/build.json
@@ -102,6 +111,11 @@ jobs:
           else
             npx electron-builder --${{ matrix.arch }} --publish never
           fi
+      - name: The founder test copy knows only its own server
+        if: inputs.founder && runner.os == 'Windows'
+        run: |
+          grep -qa 'https://deivox-founder.risingsunresell.workers.dev' dist/win-unpacked/resources/app.asar
+          ls dist/*.exe
       - name: Check packaged Windows executable
         id: windows
         if: runner.os == 'Windows' && matrix.arch == 'x64'
@@ -111,8 +125,8 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
           if (!$p.WaitForExit(150000)) { $p.Kill(); throw 'Startup timed out' }
           if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
-          Get-FileHash $exe
-          if ($env:GITHUB_REF -in @('refs/heads/integration/deivox-release-consolidation', 'refs/heads/codex/beta7-candidate', 'refs/heads/claude/beta7-candidate', 'refs/heads/claude/beta8-candidate')) {
+          Get-FileHash $exe | Format-List
+          if ($env:GITHUB_REF -in @('refs/heads/integration/deivox-release-consolidation', 'refs/heads/codex/beta7-candidate', 'refs/heads/claude/beta7-candidate', 'refs/heads/claude/beta8-candidate', 'refs/heads/integration/beta8-founder-testing')) {
             $env:DEIVOX_PROJECT_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP 'deivox-rel001-profile'
             New-Item -ItemType Directory $env:DEIVOX_PROJECT_SMOKE_PROFILE -Force | Out-Null
             foreach ($mode in @('write', 'read')) {
@@ -142,7 +156,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.windows.outputs.name || format('Deivox-{0}-{1}', runner.os, matrix.arch) }}
+          name: ${{ steps.windows.outputs.name || (inputs.founder && format('Deivox-Test-{0}-{1}', runner.os, matrix.arch)) || format('Deivox-{0}-{1}', runner.os, matrix.arch) }}
           path: |
             desktop/dist/*.exe
             desktop/dist/*.zip

@@ -22,19 +22,24 @@ android {
         // with its own name and its own songs folder (ProjectStore.folderName).
         val preview = providers.gradleProperty("vaPreview").orNull == "true"
         val offline = providers.gradleProperty("vaOfflinePreview").orNull == "true"
+        // -PvaFounder=true: the owner's acceptance copy (docs/beta8-release/FOUNDER-BUILD-HANDOFF.md). It stands
+        // beside both of the others, with its own songs, and only ever talks to its own test server.
+        val founder = providers.gradleProperty("vaFounder").orNull == "true"
         // The same for the copy we hand out and the one from Google Play, and both
         // signed with the same key, so that one goes over the other. Up to alpha 26
         // it was com.vocalalchemy.nativealpha: to Android that is another app, and
         // songs come over from it by hand (ProjectStore.inOldApp).
         applicationId = "com.deivox" + when {
+            founder -> ".founder"
             offline -> ".studio.preview"
             preview -> ".preview"
             else -> ""
         }
         buildConfigField("boolean", "OFFLINE_PREVIEW", offline.toString())
-        buildConfigField("boolean", "STAGING_PREVIEW", preview.toString())
+        buildConfigField("boolean", "STAGING_PREVIEW", (preview || founder).toString())
+        buildConfigField("boolean", "FOUNDER_TEST", founder.toString())
         buildConfigField("boolean", "PLAY", play.toString())
-        manifestPlaceholders["appLabel"] = if (offline) "Deivox Studio Preview" else "Deivox"
+        manifestPlaceholders["appLabel"] = if (founder) "Deivox Test" else if (offline) "Deivox Studio Preview" else "Deivox"
         minSdk = 31
         targetSdk = 36
         versionCode = 34
@@ -130,8 +135,13 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
-                // Here an asset is read whole into memory, and the starter font is 57 MB.
-                it.maxHeapSize = "1g"
+                // Here, and only here, an asset is read whole into memory each time it is opened (Robolectric's
+                // FileMap), and the starter font is 57 MB; the app itself copies it a few KB at a time
+                // (SoundStore.assetFile). Close to a thousand tests share this one process.
+                // -PvaTestHeap=1g runs a part of them in the room all of them had before.
+                it.maxHeapSize = providers.gradleProperty("vaTestHeap").orNull ?: "2g"
+                // What the heap held after each collection: tools/heap_report.py.
+                it.jvmArgs("-Xlog:gc:file=${layout.buildDirectory.get().asFile}/unit-gc.log:uptime")
                 // Use the canonical Maven Central endpoint for Android runtime jars.
                 it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
                 it.systemProperty("roborazzi.test.record", "true")

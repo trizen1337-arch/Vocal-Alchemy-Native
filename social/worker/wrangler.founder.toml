@@ -1,0 +1,53 @@
+# The owner's acceptance server for Beta 8, and nothing else (docs/beta8-release/FOUNDER-BUILD-HANDOFF.md).
+# Use it by name: --config wrangler.founder.toml. Its own Worker, database and buckets; never a secret, an account or
+# a file of the live app or of the other test server. NOT PUT UP until the owner says yes.
+name = "deivox-social-founder"
+main = "src/index.js"
+workers_dev = true
+preview_urls = false
+compatibility_date = "2026-12-01"
+
+[vars]
+OPEN_SIGNUPS = "false"       # by invite: the address stands in a public repository
+PAYMENTS_ENABLED = "false"
+TAKEDOWN_CONTACT = "deivox.mod@gmail.com"
+COPYRIGHT_AGENT = ""
+SELLER_NAME = "Trizen Studios"
+SITE_URL = "https://deivox-founder.risingsunresell.workers.dev"
+PUBLIC_SITE_ORIGIN = "https://deivox-founder.risingsunresell.workers.dev"
+# What is being accepted. All four are off on the live server.
+BARVIS_AMBASSADOR = "1"
+BARVIS_WELCOME = "1"
+BARVIS_FIRST_COMMENT = "1"
+BARVIS_POSTS = "1"
+# Not set, so off: AGE_SIGNAL, YOUNG_ACCOUNTS, YOUNG_PLACES, KIDS_SHELF, FEED_NEEDS_AGE, FAMILY_PAGES, SAFETY_DESK,
+# BARVIS_LEADS, BARVIS_IDEAS, PUBLIC_ANDROID_APP_HANDOFF, and the three Google settings, which are not to be added.
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deivox-social-founder"
+database_id = "00000000-0000-0000-0000-000000000000" # given by Cloudflare when it is made
+migrations_dir = "migrations"
+
+# No [ai]: Barvis's ear and song feedback need Cloudflare's models, whose free daily allowance the live app shares.
+# No [[send_email]]: joining by email waits for the owner's yes to mail. With it, allowed_destination_addresses names
+# the owner's own inbox alone, set on the Worker and never written here, and CODE_MAILS_A_DAY = "20".
+# No cron at first: what has to go after a day is cleared whenever somebody asks the server for something.
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "deivox-media-founder"
+
+[[r2_buckets]]
+binding = "SITE_FILES"
+bucket_name = "deivox-site-founder"
