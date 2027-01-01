@@ -488,7 +488,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.NewPassword -> NewPasswordPage(session)
         Route.Blocked -> BlockedPage(session)
         Route.YoungPost -> YoungPostPage(session)
-        Route.Parent -> ParentPage(session)
+        Route.YoungChat -> YoungChatPage(session)
         Route.YoungPeople -> YoungPeoplePage(session)
         Route.Shelf -> ShelfSongsPage(session)
         Route.QuietPages -> QuietPagesPage(session)

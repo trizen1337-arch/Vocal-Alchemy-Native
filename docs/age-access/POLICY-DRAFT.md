@@ -1,5 +1,9 @@
 # Age access disclosure checklist — unpublished draft
 
+**January 1, 2027: the words people would see are now in `social/worker/src/pages.js`, which shows them by the setting `YOUNG_ACCOUNTS`, and what a parent agrees to is `COVERS` in
+`web/public/js/young.js`. What stands below is older and describes a stricter setup (no posting under 16, no chat, the owner's check). The list at the end still holds, and one point
+is new: name whoever carries the mail to parents.**
+
 **Not the live privacy policy, rules, or Play Data safety form.** The candidate keeps all youth flags off and builds without vaAge. Owner and independent review required before any activation or publication.
 
 ## Proposed user-facing explanation for review

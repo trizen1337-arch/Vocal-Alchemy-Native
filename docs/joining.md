@@ -16,7 +16,7 @@ Under it "Already a member? Sign in" and "Recover your account", which is the re
 no email address of theirs and asks for a parent's. By email that happens before anything is sent. By Google the address has reached the server by then; it goes with the rest of that sign-in within ten
 minutes, and no account gets it. Where their group isn't open they hear the same as today.
 
-**One way to send:** these codes go through `MAIL`. The teen screens of `claude/teens-and-join` are not in Beta 8; only their migration is, see below.
+**One way to send:** parents' links and these codes both go through `MAIL`. The teen screens of `claude/teens-and-join` are in the founder test build (`integration/beta8-founder-testing`), off; `release/beta8` has only their migration, see below.
 
 **Migrations, settled on January 1, 2027.** Beta 8 brings both numbers, exactly as `claude/teens-and-join` has them and as the test server has run them: `0050_young_mail_and_chat.sql` and `0051_join_by_email.sql`.
 Live stood at 0049. Nothing in Beta 8 writes to what 0050 adds (two columns in the empty table `young_people`, one new table); it goes along so that every database has the same order and the teen update needs no renaming.

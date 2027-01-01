@@ -1,7 +1,7 @@
 name: Youth screens (isolated)
 on:
   push:
-    branches: ['codex/youth-family-screens', 'claude/beta8-candidate', 'claude/beta8-join']
+    branches: ['codex/youth-family-screens', 'claude/beta8-candidate', 'claude/beta8-join', 'claude/teens-and-join', 'integration/beta8-founder-testing']
 permissions:
   contents: read
 jobs:

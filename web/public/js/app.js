@@ -39,7 +39,7 @@ import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
 import { QuietPagesPage, QuietPagePage, QuietSongPage, QuietPeoplePage } from './quiet.js';
 import { SafetyDeskPage, SafetyCasePage } from './desk.js';
-import { ShelfPage, ParentPage, YoungPeoplePage, YoungSongs, YoungMe, YoungPostPage } from './young.js';
+import { ShelfPage, ParentPage, YoungPeoplePage, YoungChat, YoungSongs, YoungMe, YoungPostPage } from './young.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
 // there. It doesn't when told how far; pinching still works in it.
@@ -54,7 +54,7 @@ const ROUTES = [
   ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypher], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
   ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/lessons', LessonsPage, true], ['/lessons/:id', LessonPage, true], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
-  ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/shelf', ShelfPage, true], ['/parent', ParentPage], ['/young-people', YoungPeoplePage], ['/young-post', YoungPostPage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
+  ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/shelf', ShelfPage, true], ['/parent', ParentPage, true], ['/young-people', YoungPeoplePage], ['/young-post', YoungPostPage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
   const u = new URL(path, location.origin);
@@ -64,7 +64,7 @@ export function routeOf(path) {
 const Lost = () => html`<${Page} title="Deivox"><${Scroll}><${Empty} g="Search" title="Nothing here" body="That link doesn't lead anywhere any more." action="Go to the feed" onAction=${() => session.select('feed')}/><//><//>`;
 
 /** What somebody under 18 can open. The server lets them no further either (ages.js there). */
-const YOUNG = new Set(['studio', 'security', 'two-step', 'password', 'problem', 'credits', 'get', 'license', 'account', 'shelf', 'young-post']);
+const YOUNG = new Set(['studio', 'security', 'two-step', 'password', 'problem', 'credits', 'get', 'license', 'account', 'shelf', 'parent', 'young-post']);
 const NotYet = () => html`<${Page} title="Deivox"><${Scroll}><${Empty} g="Lock" title="Not open to your age group" body="This part of Deivox is for people of 18 and over." action="Go to the songs" onAction=${() => session.select('feed')}/><//><//>`;
 
 /** One screen of the stack. The ones underneath stay as they were left, out of sight. */
@@ -74,8 +74,10 @@ function Layer({ path, front }) {
   return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
 }
 const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['radio', 'Radio', 'Radio', RadioPage], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
-const YOUNG_TABS = [['feed', 'Songs', 'Music', YoungSongs], ['studio', 'Studio', 'Mic', StudioTab], ['me', 'Me', 'Person', YoungMe]];
-const tabs = () => (session.me?.young ? YOUNG_TABS : TABS_);
+const YOUNG_TABS = [['feed', 'Songs', 'Music', YoungSongs], ['studio', 'Studio', 'Mic', StudioTab], ['chat', 'Chat', 'Chat', YoungChat], ['me', 'Me', 'Person', YoungMe]];
+/** The chat shows once their parent switched it on. */
+const youngTabs = () => YOUNG_TABS.filter((t) => t[0] !== 'chat' || session.me.young.mayChat);
+const tabs = () => (session.me?.young ? youngTabs() : TABS_);
 /** Which of them the bar shows, the first two before the +. Radio is for everybody. */
 const barTabs = () => (session.listener ? ['radio', 'feed', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
 function App() {
@@ -84,7 +86,7 @@ function App() {
   if (bar) been.current.add(session.tab);
   const young = !!session.me?.young;
   // A grown-ups' page left open before it was known has nothing to show them.
-  useEffect(() => { if (young) { player.stop(); if (!YOUNG_TABS.some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
+  useEffect(() => { if (young) { player.stop(); if (!youngTabs().some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
   // Direct adult-only URLs never open for a youth account; return to the allowed Songs tab.
   useEffect(() => { if (young && top && (!r || !YOUNG.has(r.name))) session.select('feed'); }, [young, top?.key]);
   const mini = !young && !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
@@ -126,7 +128,7 @@ const shortcuts = [
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
-  if (session.me?.young) return html`<nav class="bottombar panelled"><div style="justify-content:space-around">${YOUNG_TABS.map(([key, name, g]) => { const on = session.tab === key; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi"><${Icon} g=${g} size=${24}/></span><span class="tiny">${name}</span></button>`; })}</div></nav>`;
+  if (session.me?.young) return html`<nav class="bottombar panelled"><div style="justify-content:space-around">${youngTabs().map(([key, name, g]) => { const on = session.tab === key; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi"><${Icon} g=${g} size=${24}/></span><span class="tiny">${name}</span></button>`; })}</div></nav>`;
   const item = ([key, name, g]) => { const on = !nested && (session.tab === key || (!session.listener && key === 'feed' && session.tab === 'radio')), me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
   return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div><span class="barhalf">${barTabs().slice(0, 2).map(item)}</span><span class="plusroom"/><span class="barhalf">${barTabs().slice(2).map(item)}</span></div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
     ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {

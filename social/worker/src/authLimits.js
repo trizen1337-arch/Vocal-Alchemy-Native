@@ -49,6 +49,10 @@ export function reserveVerified(env, scope, id) {
   return reserve(env, [[`auth:${scope}:${id}`, RULES.loginFailuresAllowed]]);
 }
 
+/** Mail to a parent: so many a day for one account, and for one address whoever gives it. Kept for a day (settle.js). */
+export async function reserveMail(env, id, hash) {
+  await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
+}
 // Every mail past what the plan includes costs money, so all code mails together have a limit too: CODE_MAILS_A_DAY, or this
 // where it isn't set or isn't a whole number. 0 sends none.
 const CODE_MAILS_A_DAY = 50;
@@ -66,6 +70,8 @@ export async function reserveCodeMail(env, hash) {
 }
 export const emailHash = (env, email) => keyed(env, 'join-email', email);
 export const mailCode = (env, value) => keyed(env, 'join-code', value);
+/** What stands for a parent's address. The address itself is never kept. */
+export const parentHash = (env, email) => keyed(env, 'young-parent', email);
 
 async function reserve(env, limits, within = RULES.loginWindowMs, full = 'Too many tries. Wait 15 minutes and try again') {
   const attempt = newId();

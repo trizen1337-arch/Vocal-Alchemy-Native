@@ -371,9 +371,6 @@ fun SettingsPage(session: SocialSession) {
             if (!session.listener) SwitchRow("Barvis can suggest me", p.suggestMe, about = "When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody", g = Glyph.Follow) { set("suggestMe" to it) }
             if (session.load("barvis") { session.api.barvisSelf() }.value?.here == true && !session.listener) SwitchRow("Barvis listens to my songs", !p.barvisOff, about = "Automatic feedback. Off, he leaves all of them alone, and what he said is hidden", g = Glyph.Ear) { set("barvisOff" to !it) }
             if (session.load("quiet") { session.api.quiet() }.value?.let { it.on && it.invited } == true) MenuRow("Quiet pages", Glyph.Lock, about = "Songs only people with your link can hear", arrow = true) { session.open(Route.QuietPages) }
-            val parentFeatures = session.load("features") { session.api.features() }.value
-            val parentPeople = session.load("young-parent") { session.api.get("/v1/parent") }.value?.optJSONArray("people")?.length() ?: 0
-            if (parentFeatures?.youngGroups?.isNotEmpty() == true || parentPeople > 0) MenuRow("Someone young you look after", Glyph.Group, about = "Say yes for a child of 13 to 17, and decide what they may do", arrow = true) { session.open(Route.Parent) }
             MenuRow("Blocked people", Glyph.Block, arrow = true) { session.open(Route.Blocked) }
             MenuRow("Phone notifications", Glyph.Bell, detail = if (PulseJob.allowed(context)) "On" else "Off", arrow = true) {
                 context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))

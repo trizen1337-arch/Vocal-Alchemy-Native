@@ -23,6 +23,7 @@ async function quiet(who) {
 }
 // From the start with --quiet, for the app's tests, and with everyone's password typed just now.
 if (process.argv.includes('--quiet')) { await quiet('sots'); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead + 3600_000); }
+const mailed = []; // what would have gone to a parent
 const lately = []; // the last requests, for a test that wants to know what it asked
 const server = createServer(async (req, res) => {
   const parts = [];
@@ -39,8 +40,11 @@ const server = createServer(async (req, res) => {
   }
   // Or has so many credits: POST /demo/credits {"handle": "sots", "credits": 500}
   if (req.url === '/demo/credits') { const { handle: who, credits } = JSON.parse(body); t.w.env.DB.db.prepare(`UPDATE users SET credits = ? WHERE handle = ?`).run(credits, who); return res.end('{}'); }
-  // What ages.js and young.js do, on: POST /demo/ages. {"plain": true} keeps feeds plain as well.
-  if (req.url === '/demo/ages') { Object.assign(t.w.env, { AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true', FEED_NEEDS_AGE: body.includes('plain') ? 'true' : '' }); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); return res.end('{}'); }
+  // A room of the team's own, for the chat under 18: POST /demo/room
+  if (req.url === '/demo/room') { t.w.env.DB.db.prepare(`UPDATE rooms SET official = 1 WHERE id = (SELECT id FROM rooms WHERE kind = 'public' AND status = 'live' ORDER BY created_at LIMIT 1)`).run(); return res.end('{}'); }
+  // What ages.js and young.js do, on: POST /demo/ages. {"plain": true} keeps feeds plain as well. GET /demo/mail is what would have gone to a parent last.
+  if (req.url === '/demo/mail') return res.end(JSON.stringify(mailed.at(-1) ?? null));
+  if (req.url === '/demo/ages') { Object.assign(t.w.env, { MAIL: { send: async (m) => { mailed.push(m); } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: t.w.env.SITE_URL || 'http://localhost:8788', AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true', FEED_NEEDS_AGE: body.includes('plain') ? 'true' : '' }); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); return res.end('{}'); }
   // Joining as it is live: open to everybody, and by email where "mail" is true, with the day's mail used up where "full" is. POST /demo/join {"mail": true}; it answers with the last mail.
   if (req.url === '/demo/join') { t.w.lockOwner(); Object.assign(t.w.env, { OPEN_SIGNUPS: 'true', ...(body?.includes('mail') && { MAIL: { send: async (m) => { t.mail = m; } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: 'http://localhost', CODE_MAILS_A_DAY: body.includes('full') ? '0' : undefined }) }); return res.end(JSON.stringify(t.mail ?? {})); }
   // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.

@@ -84,12 +84,3 @@ test('what phones keep for good is what we have under that name', async () => {
   const print = async (f) => createHash('sha256').update(await readFile(new URL(`../public/js/vendor/${f}`, import.meta.url))).digest('hex').slice(0, 16);
   assert.deepEqual({ encoder: await print('opus-encoder.js'), preact: await print('preact.js') }, { encoder: 'c3a64a87b2868e37', preact: '72284e8e9079c878' });
 });
-
-// Guardian agreement words are versioned; do not let the Android copy drift.
-test('guardian consent is word-for-word the same on both platforms', async () => {
-  const k = await kotlin('social/YoungScreens.kt');
-  const w = await readFile(new URL('../public/js/young.js', import.meta.url), 'utf8');
-  const native = k.split('internal val parentCovers = listOf(')[1].split('\n)')[0];
-  const web = w.split('export const COVERS = [')[1].split('\n]')[0];
-  assert.deepEqual([...native.matchAll(/^\s*"([^"]+)",/gm)].map(x => x[1]), [...web.matchAll(/^\s*'([^']+)',/gm)].map(x => x[1]));
-});

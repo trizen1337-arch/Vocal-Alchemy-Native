@@ -1,0 +1,23 @@
+# Somebody of 14 joins on the test website, as on a phone (web/test/young-live.js). Only with [staging-young] in the message.
+name: Teen path on the test server
+on:
+  push:
+    branches: ['claude/teens-and-join']
+permissions:
+  contents: read
+jobs:
+  walk:
+    if: contains(github.event.head_commit.message, '[staging-young]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - working-directory: web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
+      - working-directory: web
+        run: node test/young-live.js
+      - if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
