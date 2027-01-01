@@ -1,0 +1,106 @@
+// Every way in as it is live, at phone size: open to everybody, without Google and without mail. Then with mail.
+//   node test/ways-in-browser.js chromium /tmp/look
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { start } from './serve.js';
+
+const playwright = createRequire(import.meta.url)('playwright'), [kind = 'chromium', out] = process.argv.slice(2);
+const browser = await playwright[kind].launch({ executablePath: process.env.BROWSER_AT });
+const town = await start();
+const demo = async (path, body = {}) => (await fetch(`http://127.0.0.1:${town.town}${path}`, { method: 'POST', body: JSON.stringify(body) })).json();
+const PASS = 'four words in here';
+try {
+  await demo('/demo/join');
+  const errors = [];
+  const phone = async () => {
+    const ctx = await browser.newContext({ ...playwright.devices[kind === 'webkit' ? 'iPhone 13' : 'Pixel 7'] }), p = await ctx.newPage();
+    p.setDefaultTimeout(30_000); p.on('pageerror', (e) => errors.push(e.message));
+    return Object.assign(p, {
+      say: (t) => p.getByRole('heading', { name: t, exact: true }).waitFor(),
+      tap: (t) => p.getByRole('button', { name: t, exact: true }).click(),
+      box: (t) => p.getByLabel(t, { exact: true }),
+      shot: async (n) => { if (out) { await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: `${out}/web-ways-${n}-${kind}.png` }); } },
+      me: () => p.evaluate(async () => (await import('/js/core.js')).session.me?.handle),
+    });
+  };
+  const p = await phone();
+
+  // The first screen: two things to do, and nothing that isn't there.
+  await p.goto(`${town.url}/account`); await p.say('Join Deivox');
+  await p.waitForLoadState('networkidle');
+  assert.equal(await p.getByText('Google').count(), 0); assert.equal(await p.getByText('Continue with email').count(), 0);
+  await p.shot('1-first');
+
+  // Joining. The button says what it waits for, until nothing is missing.
+  await p.tap('Create a username-based account');
+  await p.getByRole('button', { name: 'I have an invite code' }).waitFor();
+  assert.equal(await p.box('Invite code').count(), 0, 'nothing to fill in that nobody needs');
+  const still = p.locator('#still-missing'), join = p.getByRole('button', { name: 'Join', exact: true });
+  assert.equal(await still.innerText(), 'Still missing: a handle, a password, your whole date of birth.');
+  await p.shot('2-form'); await still.scrollIntoViewIfNeeded(); await p.shot('3-form-end');
+  await p.box('Handle').fill('walk_in'); await p.box('Password').fill(PASS); await p.box('Confirm password').fill(PASS);
+  await p.box('Date of birth').pressSequentially('0101');
+  assert.equal(await still.innerText(), 'Still missing: your whole date of birth.'); assert.ok(await join.isDisabled());
+  await p.box('Date of birth').pressSequentially('1990');
+  assert.equal(await still.count(), 0);
+  // A handle somebody has: said at the box, and nothing typed is lost.
+  await p.box('Handle').fill('sots'); await join.click(); await p.locator('#signup-handle-error').waitFor(); await p.shot('4-taken');
+  assert.equal(await p.box('Password').inputValue(), PASS);
+  await p.box('Handle').fill('Walk_In'); await join.click();
+  await p.say('Write this down'); const code = await p.locator('.codebox').innerText(); await p.shot('5-code');
+  await p.tap('I have it somewhere safe'); assert.equal(await p.me(), 'walk_in');
+  await p.getByRole('button', { name: 'Feed', exact: true }).waitFor(); await p.shot('6-in');
+
+  // Out, and back in. It opens on signing in.
+  const out_ = async () => { await p.goto(`${town.url}/settings`); await p.tap('Sign out'); await p.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click(); await p.waitForFunction(async () => !(await import('/js/core.js')).session.me); };
+  await out_();
+  await p.goto(`${town.url}/account`); await p.say('Good to see you'); await p.shot('7-back');
+  await p.box('Handle or email').fill('Walk_In'); await p.box('Password').fill('not that one'); await p.tap('Sign in');
+  await p.getByText("That doesn't match an account. Check both boxes and try again").waitFor(); await p.shot('8-wrong');
+  await p.box('Password').fill(PASS); await p.tap('Sign in');
+  await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
+  await p.reload(); await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
+
+  // The password is lost: the code makes a new one, and the old one is gone.
+  await out_();
+  await p.goto(`${town.url}/account`); await p.say('Good to see you'); await p.tap('I lost my password'); await p.say('Get back in');
+  await p.box('Handle').fill('walk_in'); await p.box('Code').fill('AAAA-AAAA-AAAA-AAAA'); await p.box('New password').fill('five other words in here'); await p.box('Confirm password').fill('five other words in here');
+  await p.tap('Set the password and sign in'); await p.locator('#claim-code-error').waitFor(); await p.shot('9-recover');
+  await p.box('Code').fill(code); await p.tap('Set the password and sign in'); await p.say('Write this down');
+  assert.notEqual(await p.locator('.codebox').innerText(), code); await p.tap('I have it somewhere safe');
+  await out_();
+  await p.goto(`${town.url}/account`); await p.box('Handle or email').fill('walk_in'); await p.box('Password').fill(PASS); await p.tap('Sign in');
+  await p.getByText("That doesn't match an account.").waitFor();
+  await p.box('Password').fill('five other words in here'); await p.tap('Sign in');
+  await p.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'walk_in');
+
+  // An invitation goes straight to the form, with its code in it, and somebody too young hears it at the box.
+  const invite = (await (await fetch(`http://127.0.0.1:${town.town}/v1/invites`, { method: 'POST', headers: { authorization: `Bearer ${town.tokens.sots}`, 'content-type': 'application/json' }, body: '{}' })).json()).code;
+  const q = await phone();
+  await q.goto(`${town.url}/account?invite=${invite}`);
+  assert.equal(await q.box('Invite code').inputValue(), invite); await q.shot('a-invite');
+  await q.box('Handle').fill('asked_in'); await q.box('Password').fill(PASS); await q.box('Confirm password').fill(PASS); await q.box('Date of birth').fill('2012-04-27');
+  await q.tap('Join'); await q.locator('#signup-date-error').waitFor(); await q.shot('b-young');
+  await q.box('Date of birth').fill('04/27/1992'); await q.tap('Join'); await q.say('Write this down'); await q.tap('I have it somewhere safe'); assert.equal(await q.me(), 'asked_in');
+
+  // A page for people with an account, opened by a link: signing in leads to it.
+  const r = await phone();
+  await r.goto(`${town.url}/chats`); await r.say('Join Deivox'); await r.tap('Sign in'); await r.box('Handle or email').fill('asked_in'); await r.box('Password').fill(PASS); await r.tap('Sign in');
+  await r.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'asked_in'); assert.equal(new URL(r.url()).pathname, '/chats');
+
+  // With mail set up, and only then, there is the way by email. The account signs in with the address.
+  await demo('/demo/join', { mail: true });
+  const m = await phone();
+  await m.goto(`${town.url}/account`); await m.tap('Continue with email'); await m.say('Join with your email');
+  await m.box('Email').fill('New@One.test'); await m.box('Date of birth').pressSequentially('01011990'); await m.shot('c-mail'); await m.tap('Send me a code');
+  await m.say('Look in your mail'); const six = /^\d{6}/.exec((await demo('/demo/join')).text)[0];
+  await m.box('Six digits from the mail').fill(six === '000000' ? '000001' : '000000'); await m.tap('Next'); await m.getByText("That code isn't right").waitFor();
+  await m.box('Six digits from the mail').fill(six); await m.tap('Next');
+  await m.getByText('new@one.test is yours').or(m.getByText('New@One.test is yours')).waitFor(); await m.shot('d-mail-form');
+  await m.box('Handle').fill('by_mail'); await m.box('Password').fill(PASS); await m.box('Confirm password').fill(PASS); await m.tap('Join'); await m.say('Write this down'); await m.tap('I have it somewhere safe');
+  const n = await phone();
+  await n.goto(`${town.url}/account`); await n.tap('Sign in'); await n.box('Handle or email').fill('new@one.test'); await n.box('Password').fill(PASS); await n.tap('Sign in');
+  await n.waitForFunction(async () => (await import('/js/core.js')).session.me?.handle === 'by_mail');
+  assert.deepEqual(errors, []);
+  console.log(`${kind}: every way in works`);
+} finally { await browser.close(); town.stop(); }

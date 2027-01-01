@@ -41,6 +41,8 @@ const server = createServer(async (req, res) => {
   if (req.url === '/demo/credits') { const { handle: who, credits } = JSON.parse(body); t.w.env.DB.db.prepare(`UPDATE users SET credits = ? WHERE handle = ?`).run(credits, who); return res.end('{}'); }
   // What ages.js and young.js do, on: POST /demo/ages. {"plain": true} keeps feeds plain as well.
   if (req.url === '/demo/ages') { Object.assign(t.w.env, { AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true', FEED_NEEDS_AGE: body.includes('plain') ? 'true' : '' }); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); return res.end('{}'); }
+  // Joining as it is live: open to everybody, and by email where "mail" is true. POST /demo/join {"mail": true}; it answers with the last mail.
+  if (req.url === '/demo/join') { t.w.lockOwner(); Object.assign(t.w.env, { OPEN_SIGNUPS: 'true', ...(body?.includes('mail') && { MAIL: { send: async (m) => { t.mail = m; } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: 'http://localhost' }) }); return res.end(JSON.stringify(t.mail ?? {})); }
   // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.
   if (req.url === '/demo/quiet') return res.end(JSON.stringify({ opens: await quiet(JSON.parse(body).handle) }));
   // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}

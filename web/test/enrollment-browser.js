@@ -25,7 +25,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const referral = 'R-00000000000000';
   await page.goto(town.url + '/account?referral=' + referral);
-  await page.getByText('Optional while enrollment is open').waitFor();
+  await page.getByRole('button', { name: 'I have an invite code' }).waitFor();
+  assert.equal(await page.getByLabel('Invite code', { exact: true }).count(), 0);
   assert.equal(await page.getByLabel('Referral code', { exact: true }).inputValue(), referral);
   assert.equal(await page.getByRole('link', {name: 'Continue in the Android app'}).getAttribute('href'), 'deivox://referral/' + referral);
   await page.getByLabel('Handle', { exact: true }).fill('open_beta_artist');

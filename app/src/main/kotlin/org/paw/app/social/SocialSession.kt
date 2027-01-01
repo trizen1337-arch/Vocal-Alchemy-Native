@@ -30,6 +30,8 @@ import org.json.JSONObject
 /** Whether this device was last used by somebody who only listens, for before the server has answered. */
 private const val LISTENER = "listener"
 internal const val YOUNG = "young"
+/** Somebody had an account on this device. Then signing in comes before joining. */
+private const val BEEN = "been"
 
 /** What can stand behind the bottom bar. Which of them it shows is [forArtists] or [forListeners], the first two before the +. Radio is for everybody. */
 enum class Tab(val label: String, val glyph: Glyph) {
@@ -926,12 +928,14 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         if (young == null) PulseJob.schedule(appContext)
     }
 
+    val knownHere: Boolean get() = flag(BEEN)
     private fun forgetAccount() {
         rulesNeeded = false
         uploads.clear()
         token = null
         me = null
         flag(YOUNG, false)
+        flag(BEEN, true)
         unreadChats = 0
         unreadActivity = 0
         kept.clear()
@@ -1000,6 +1004,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         api.delete("/v1/me")
         stopPlaying()
         forgetAccount()
+        flag(BEEN, false)
         select(Tab.Studio)
         message = "Your account and everything you posted is deleted. Your songs in the studio are still here"
     }

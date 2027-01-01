@@ -86,8 +86,8 @@ fun AccountScreen(session: SocialSession) {
         }
         return
     }
-    // Everybody picks a way first. Somebody with a referral is past that.
-    var way by rememberSaveable { mutableStateOf(Way.Pick) }
+    // Everybody picks a way first. Somebody with a referral is past that, and whoever was signed in here before comes back.
+    var way by rememberSaveable { mutableStateOf(if (session.knownHere) Way.In else Way.Pick) }
     var via by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
@@ -98,6 +98,9 @@ fun AccountScreen(session: SocialSession) {
     var hereFor by rememberSaveable { mutableStateOf("both") }
     var referral by rememberSaveable { mutableStateOf(session.pendingReferral.orEmpty()) }
     val enrollment = session.load("enrollment") { session.api.get("/v1/enrollment") }
+    // While joining is open to everybody the code is one box less, for whoever has none.
+    val closed = enrollment.value?.let { !it.optBoolean("open") } ?: (enrollment.failed != null)
+    var hasInvite by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(session.pendingReferral) {
         session.pendingReferral?.let { referral = it; way = Way.Join }
     }
@@ -149,7 +152,18 @@ fun AccountScreen(session: SocialSession) {
         else -> null
     }
     val matches = way == Way.In || confirmation == password
-    val ready = matches && handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank(); else -> false }
+    // Said beside the button for as long as it is grey. Somebody on a phone doesn't see the boxes further up.
+    val missing = listOfNotNull(
+        if (h.isEmpty()) (if (way == Way.In) "your handle or email" else "a handle") else if (h.length < 3 || handleError != null) (if (way == Way.Join) "a handle with 3 to 20 letters, numbers or underscores" else "your whole handle") else null,
+        "the code".takeIf { way == Way.Back && code.isBlank() },
+        if (password.isEmpty()) (if (way == Way.In) "your password" else "a password") else "a password with at least ${PasswordKey.SHORTEST} characters".takeIf { password.length < PasswordKey.SHORTEST },
+        (if (confirmation.isEmpty()) "the password a second time, under Confirm password" else "the same password in both boxes").takeIf { !matches && password.length >= PasswordKey.SHORTEST },
+        "the six digits from your authenticator app".takeIf { way == Way.In && needCode && code.length < 6 },
+        "an invite code".takeIf { way == Way.Join && enrollment.value != null && closed && invite.isBlank() && referral.isBlank() },
+        "your whole date of birth".takeIf { way == Way.Join && dateOfBirth.isBlank() },
+        "the tick at I'm 18 or older".takeIf { play && !old && way != Way.Join },
+    )
+    val ready = missing.isEmpty() && way != Way.Pick && way != Way.Mail
     val submit = {
         if (ready && !busy) {
             busy = true
@@ -183,10 +197,8 @@ fun AccountScreen(session: SocialSession) {
                 google(null)
                 if (enrollment.value?.optBoolean("email") == true) Push("Continue with email", { go(Way.Mail) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Mail, height = 52.dp)
                 Push("Create a username-based account", { go(Way.Join) }, Modifier.fillMaxWidth(), icon = Glyph.Person, height = 52.dp)
-                Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Already a member?", style = Type.small)
-                    TextAction("Sign in", { go(Way.In) })
-                }
+                Text("Already a member?", style = Type.small, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Push("Sign in", { go(Way.In) }, Modifier.fillMaxWidth(), look = Look.Quiet, height = 52.dp)
                 TextAction("Recover your account", { go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally))
             } else if (way == Way.Mail) {
                 MailStep(session, email, { email = it }, mailCode, { mailCode = it }, dateOfBirth, { BirthFields(month, day, year, { month = it }, { day = it }, { year = it }) }, ::byName, { go(Way.In) }, { go(Way.Join, "mail") })
@@ -213,7 +225,9 @@ fun AccountScreen(session: SocialSession) {
             if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
             if (way == Way.In) SignupError(wrong.takeIf { wrongField == SignupField.Code })
             if (way == Way.Join) {
-                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = if (enrollment.value?.optBoolean("open") == true) "Optional while enrollment is open. Leave it blank if you have none" else "Deivox is invite-only for now")
+                if (closed || hasInvite || invite.isNotEmpty() || wrongField == SignupField.Invite)
+                    Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = if (closed) "Deivox is invite-only for now" else "Optional")
+                else if (enrollment.value != null) TextAction("I have an invite code", { hasInvite = true })
                 SignupError(wrong.takeIf { wrongField == SignupField.Invite })
                 if (enrollment.value?.optBoolean("referrals") == true || referral.isNotEmpty() || wrongField == SignupField.Referral) {
                     Labeled("Referral code", referral, { referral = it }, "Optional", maxLength = 16)
@@ -231,6 +245,8 @@ fun AccountScreen(session: SocialSession) {
                 }
             }
             SignupError(wrong.takeIf { wrongField == null })
+            if (!ready && !busy && (way != Way.In || handle.isNotEmpty() || password.isNotEmpty()))
+                Text("Still missing: ${missing.joinToString(", ")}.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (!(way == Way.Join && via == "google")) Push(if (busy) "One moment" else when (way) { Way.In -> "Sign in"; Way.Back -> "Set the password and sign in"; else -> "Join" }, submit, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
             if (way != Way.Back && via != "mail" && (!play || old || way == Way.Join)) {
                 google(if (way != Way.Join) null else ({

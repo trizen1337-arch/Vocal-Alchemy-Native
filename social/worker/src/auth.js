@@ -419,7 +419,7 @@ export async function signup(request, env, google = null, input = null) {
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
 
-const badLogin = () => fail(401, 'bad_login', "Check your handle or enabled email and password, then try again");
+const badLogin = () => fail(401, 'bad_login', "That doesn't match an account. Check both boxes and try again");
 
 export async function verifySignInCode(env, user, code) {
   if (user.totp_on && !code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');

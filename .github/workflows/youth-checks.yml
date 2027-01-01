@@ -1,7 +1,7 @@
 name: Youth screens (isolated)
 on:
   push:
-    branches: ['codex/youth-family-screens', 'claude/beta8-candidate']
+    branches: ['codex/youth-family-screens', 'claude/beta8-candidate', 'claude/beta8-join']
 permissions:
   contents: read
 jobs:
@@ -29,5 +29,8 @@ jobs:
       - run: npm test --prefix social/worker
       - run: npm test --prefix web
       - run: npm install --no-save --no-audit --no-fund playwright@1.66.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
+      - run: mkdir -p /tmp/look && for e in chromium webkit; do node --no-warnings web/test/ways-in-browser.js $e /tmp/look || exit 1; done
+      - if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
       - run: node web/test/young-browser.js

@@ -1,6 +1,6 @@
 # Joining Deivox: Google, email or a username
 
-January 1, 2027. Integrated into `deepseek/beta8-integration-candidate` from `deepseek/beta8-registration-recovery`, which ported it from `claude/teens-and-join`, whose joins sit on `release/beta8` at 7312f237. Nothing of it is live.
+January 1, 2027. Joined into Beta 8 from `deepseek/beta8-integration-candidate`, which took it from `deepseek/beta8-registration-recovery`, which ported it from `claude/teens-and-join`, whose joins sit on `release/beta8` at 7312f237. Nothing of it is live.
 
 `/account` on the website, in the app and in the Windows app (which shows the website's) opens with "Join Deivox". Invitation and referral links go straight to the form.
 
@@ -18,6 +18,18 @@ minutes, and no account gets it. Where their group isn't open they hear the same
 
 **One way to send:** these codes go through `MAIL`. The parent-mail and youth-chat changes (and their migration `0050_young_mail_and_chat.sql` on `claude/teens-and-join`) are separate and are not included here.
 
-**Migration `0050_join_by_email.sql`** has to be there before this server goes up. The timer that tidies up names its table.
+**Migrations, settled on January 1, 2027.** Beta 8 brings both numbers, exactly as `claude/teens-and-join` has them and as the test server has run them: `0050_young_mail_and_chat.sql` and `0051_join_by_email.sql`.
+Live stood at 0049. Nothing in Beta 8 writes to what 0050 adds (two columns in the empty table `young_people`, one new table); it goes along so that every database has the same order and the teen update needs no renaming.
+Both only add, so Beta 7's and Beta 6's servers go on working with them. They have to be there before this server goes up: the timer that tidies up names the table of 0051. **New migrations start at 0052.**
 
 Left out: Google's "G" on the button. Google's rules want their own drawing of it in their own colors, so that's a picture to add, not to draw.
+
+## Made simpler for Beta 8 (January 1, 2027)
+- Whoever was signed in on this device before lands on signing in, not on joining (`session.knownHere`; only that somebody was here is used, no handle is filled in). Deleting the account forgets it.
+- "Sign in" on the first screen is a button of its own.
+- While joining is open to everybody, the invite code is behind "I have an invite code". With an invitation link, or invite-only, it is there.
+- The button says what is still missing, and a birthday is typed (from `claude/teens-and-join` 656b4e0).
+- One plain sentence for a wrong handle or password.
+- `web/test/ways-in-browser.js` walks every way at phone size in both engines.
+
+**Before mail is switched on:** nothing limits all code mails together, only each address (5 a day) and each connection. And somebody who joined by email and then uses the recovery code signs in by handle until they switch email on again in Settings, which no screen tells them.

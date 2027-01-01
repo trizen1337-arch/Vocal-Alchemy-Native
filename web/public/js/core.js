@@ -453,6 +453,8 @@ class Session extends Store {
     for (const f of this.leaving) f();
     this.emit();
   }
+  /** Somebody had an account on this device. Then signing in comes before joining. */
+  get knownHere() { return !!keep.get('was'); }
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
@@ -484,7 +486,7 @@ class Session extends Store {
     await this.refreshMe();
   }
   newRecoveryCode = () => this.guarded(async () => { const r = await api.post('/v1/me/recovery-code'); if (r.recoveryCode) this.keepRecovery(r.recoveryCode); });
-  deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
+  deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); keep.set('was', null); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
   signout = async () => {
     const result = await this.quietly(() => api.post('/v1/signout'));
     // JavaScript cannot clear the HttpOnly cookie on a failed request.
