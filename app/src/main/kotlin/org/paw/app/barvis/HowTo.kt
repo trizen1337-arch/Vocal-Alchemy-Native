@@ -131,7 +131,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "!+beat|music|instrumental|track|song * in|into|through|on|bleeding|leaking|picking|bleed|behind|under * my|the? mic|vocals|recording|take|voice|verse", "!+bleed|bleeding|leak|leaking|bleeds|leaks", "!+keep|stop|get music|beat|instrumental * out|from|off * mic|recording|vocals|take|voice", "!+hear * beat|music * vocals|voice|recording|take|solo|muted|mute", "!+mute|muted beat * still",
     ),
     HearYourself(
-        "Hear yourself while recording", "Plug in wired headphones, then tap the headphones button in the row above Record. Tap it again to switch it off. If you hear yourself twice, your mic or interface plays you back as well: switch one of the two off.", Act.Monitor,
+        "Hear yourself while recording", "Plug in wired headphones, then tap “Hear me” in the row above Record. Tap it again to switch it off. If you hear yourself twice, your mic or interface plays you back as well: switch one of the two off.", Act.Monitor,
         "!+hear|hearing|here myself|my_own_voice|own_voice|my_voice|me|myself_twice|my_vocals * while|when|headphones|record|recording|twice|echo|sing|singing|rap|ears|delay|not|delayed?", "+monitor|monitoring", "!+voice|vocals * headphones|ears|headset", "!+hear * twice|double|echo|two_times",
     ),
     ProjectFile(

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
@@ -470,36 +471,40 @@ private val TAB_W = 50.dp
 @Composable
 private fun ModePill(ui: SongUi, height: Dp) {
     Row(
-        Modifier.height(height).clip(RoundedCornerShape(height / 2)).background(Colors.raised).padding(3.dp),
+        Modifier.height(height).clip(RoundedCornerShape(16.dp)).background(Colors.raised).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val sheet = ui.panel == SongPanel.Lyrics || ui.panel == SongPanel.Setup
         for ((mode, glyph) in listOf(SongMode.Tracks to WaveGlyph, SongMode.Beats to PadsGlyph)) {
-            Tab(mode.name, glyph, !sheet && ui.mode == mode, "workspace-${mode.name}") {
+            val word = if (mode == SongMode.Tracks) "Song" else "Beats"
+            Tab(word, word, glyph, !sheet && ui.mode == mode, "workspace-${mode.name}") {
                 ui.close()
                 ui.mode = mode
             }
         }
-        Tab("Lyrics", LinesGlyph, ui.panel == SongPanel.Lyrics, "lyrics-tab") {
+        Tab("Lyrics", "Lyrics", LinesGlyph, ui.panel == SongPanel.Lyrics, "lyrics-tab") {
             if (ui.panel == SongPanel.Lyrics) ui.close() else ui.open(SongPanel.Lyrics)
         }
-        Tab("Song settings", DialGlyph, ui.panel == SongPanel.Setup, "setup-tab") {
+        Tab("Song settings", "Settings", DialGlyph, ui.panel == SongPanel.Setup, "setup-tab") {
             if (ui.panel == SongPanel.Setup) ui.close() else ui.open(SongPanel.Setup)
         }
     }
 }
 
+/** A picture with its [word] under it; [name] is what it is called aloud. */
 @Composable
-private fun Tab(name: String, glyph: Glyph, selected: Boolean, tag: String, onClick: () -> Unit) {
-    Box(
-        Modifier.width(TAB_W).fillMaxHeight().clip(CircleShape)
+private fun Tab(name: String, word: String, glyph: Glyph, selected: Boolean, tag: String, onClick: () -> Unit) {
+    val color = if (selected) Colors.bg else Colors.text
+    Column(
+        Modifier.width(TAB_W).fillMaxHeight().clip(RoundedCornerShape(13.dp))
             .background(if (selected) Colors.text else Color.Transparent)
             .clickable(onClick = onClick)
             .testTag(tag)
             .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Canvas(Modifier.size(22.dp)) { glyph(if (selected) Colors.bg else Colors.text) }
+        Canvas(Modifier.size(18.dp)) { glyph(color) }
+        Text(word, style = ButtonStyle.copy(fontSize = 10.sp, lineHeight = 12.sp, color = color), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 1.dp))
     }
 }
 

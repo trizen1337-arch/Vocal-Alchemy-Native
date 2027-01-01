@@ -236,12 +236,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
         if (controller.canRetake) ToolTab("Retake", RetakeGlyph, false, Colors.red, tint = Colors.red) { if (controller.status.recording || controller.status.recPending || controller.startingRecord) controller.retake() else ui.askRetake = true }
         ToolSwitch("Mute", "M", track.mute, Colors.warn) { controller.updateTrack(track.id) { it.copy(mute = !it.mute) } }
         if (!master) ToolSwitch("Solo", "S", track.solo, Colors.on) { controller.updateTrack(track.id) { it.copy(solo = !it.solo) } }
-        if (voice) Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (track.monitor) Colors.on else Colors.raised)
-                .clickable { controller.setMonitor(track.id, !track.monitor) }
-                .semantics { contentDescription = if (track.monitor) "Hear yourself, on" else "Hear yourself, off" },
-            contentAlignment = Alignment.Center,
-        ) { Canvas(Modifier.size(20.dp)) { HeadphonesGlyph(if (track.monitor) Colors.ink else Colors.text) } }
+        if (voice) ToolSwitch("Hear me", null, track.monitor, Colors.on) { controller.setMonitor(track.id, !track.monitor) }
     }
 }
 
@@ -286,14 +281,20 @@ private fun RowScope.ToolTab(
     }
 }
 
+/** On or off, with its name under it like the pages beside it: a [letter], or headphones without one. */
 @Composable
-private fun ToolSwitch(name: String, letter: String, on: Boolean, color: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.size(38.dp).clip(RoundedCornerShape(Dimens.corner)).background(if (on) color else Colors.raised)
+private fun ToolSwitch(name: String, letter: String?, on: Boolean, color: Color, onClick: () -> Unit) {
+    val ink = if (on) Colors.ink else if (letter == null) Colors.text else Colors.dim
+    Column(
+        Modifier.width(if (letter == null) 44.dp else 38.dp).fillMaxHeight().clip(RoundedCornerShape(Dimens.corner))
             .clickable(onClick = onClick).semantics { contentDescription = if (on) "$name, on" else "$name, off" },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Text(letter, style = ButtonStyle.copy(color = if (on) Colors.ink else Colors.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        Box(Modifier.size(34.dp, 26.dp).clip(RoundedCornerShape(9.dp)).background(if (on) color else Colors.raised), contentAlignment = Alignment.Center) {
+            if (letter != null) Text(letter, style = ButtonStyle.copy(color = ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold))
+            else Canvas(Modifier.size(17.dp)) { HeadphonesGlyph(ink) }
+        }
+        Text(name, style = ButtonStyle.copy(fontSize = 11.sp, color = if (on) Colors.text else Colors.dim), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

@@ -163,7 +163,8 @@ which pieces, on free pads or over marked ones. See [autochop-pads.md](autochop-
 
 ## Songs and Settings
 
-**Songs.** The list. New song makes a song and opens it at once, named after the moment
+**Songs.** With no song here and none shared, three ways to begin: Sing or rap on a beat,
+Make a beat, Start empty. Otherwise the list. New song makes a song and opens it at once, named after the moment
 ("Idea 1 Nov, 14.05"), with one track armed when an interface is connected. Each row
 shows the song in miniature beside its name, track count, length and when it changed;
 its ⋮ opens Rename and Delete in the row, and delete asks whether the recordings go
