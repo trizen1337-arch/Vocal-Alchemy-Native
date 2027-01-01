@@ -9,7 +9,7 @@ const waits = (fun, times = 1) => ({ why: `${fun.trim()} can pause`, find: fun, 
 export const patches = {
   'WriterHome.kt': [{ why: 'the rhymes are fetched before they are read', find: '        val context = BarvisHome.context\n', put: '        waitFor(web.store.need("/assets/barvis/rhymes.txt"))\n        val context: android.content.Context? = web.context\n' }],
   'ui/IoPanel.kt': [{ why: 'input calibration uses the Android microphone stream', find: '    InputCalibrationPanel(controller)\n', put: '' }],
-  'BarvisHome.kt': [{ why: 'his table is fetched before it is read', find: '        val assets = context?.assets\n', put: '        waitFor(web.store.need("/assets/barvis/ear.bin"))\n        val assets = web.context.assets\n' }],
+  'BarvisHome.kt': [{ why: 'only an installed insert host can offer Windows routing', find: '}.getOrNull()) }', put: '}.getOrNull()) { web.page.hasVst == true } }' }, { why: 'his table is fetched before it is read', find: '        val assets = context?.assets\n', put: '        waitFor(web.store.need("/assets/barvis/ear.bin"))\n        val assets = web.context.assets\n' }],
   'MasterDesk.kt': [waits('private fun listen('), waits('internal fun toneOf(')],
   'MixDesk.kt': [waits('private fun listen(')],
   'NoteFreezer.kt': [

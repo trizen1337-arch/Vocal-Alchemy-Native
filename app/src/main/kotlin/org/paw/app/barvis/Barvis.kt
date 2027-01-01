@@ -24,7 +24,7 @@ sealed interface Heard {
 class Guess(val id: String, val score: Float, val slot: String)
 
 /** [ear] is the trained part; without it the cues are on their own, and hear less. */
-class Barvis(private val ear: SmallEar? = null) {
+class Barvis(private val ear: SmallEar? = null, internal val hasVst: () -> Boolean = { false }) {
     private class Entry(val id: String, val act: Act?, val how: HowTo?, val cannot: Cannot?, val cues: List<Pair<Cue, Boolean>>)
 
     private val entries: List<Entry> =

@@ -39,7 +39,9 @@ fun main() {
     // Stereo at 48 kHz, piece by piece, and at the end what was measured, or why it wasn't.
     js("globalThis").deivoxSongFacts = { val f = SongMeasure { js("performance.now()").unsafeCast<Double>() }; obj("add" to { both: FloatArray, frames: Int -> f.add(both, frames) }, "json" to { f.finish() ?: "null" }, "why" to { f.why }) }
     js("globalThis").deivoxBarvis = { table: ByteArray? ->
-        val b = Barvis(table?.let { t -> runCatching { SmallEar(t) }.getOrNull() })
+        val b = Barvis(table?.let { t -> runCatching { SmallEar(t) }.getOrNull() }) {
+            js("typeof globalThis.deivoxVst3 !== 'undefined' && !!globalThis.deivoxVst3 && typeof globalThis.deivoxVst3.control === 'function'") as Boolean
+        }
         obj(
             "reply" to { line: String, at: dynamic, names: Array<String>, newest: String?, taking: Boolean -> b.reply(line, where(at), names.toList(), { nextOutside(newest) }, taking).out() },
             "spoken" to { line: String, names: Array<String>, newest: String? -> b.spoken(line, Where.App, names.toList(), { nextOutside(newest) }).out() },

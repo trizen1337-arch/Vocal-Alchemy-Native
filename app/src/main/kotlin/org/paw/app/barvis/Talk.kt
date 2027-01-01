@@ -31,6 +31,12 @@ val EXAMPLES_IN_SONG = listOf("Turn the voice up", "Mix for me", "Dark with a li
 
 const val BARVIS_ASKS = "Where to, or what do you need?"
 const val BARVIS_LINE = "Say what you want, he opens it"
+private const val WINDOWS_PLUGINS =
+    "Windows x64 preview supports trusted stereo VST3s with your user permissions. Stop recording and exporting first. " +
+    "Use Effects → + VST3 on audio, return or master, or Keys → VST3 → Instrument. One per strip, four per project. " +
+    "No automation, tempo sync or external sidechains. Remove inserts for monitoring. Bypass keeps the delay. " +
+    "Settings stay on this PC by project folder. Confirm Load effects on reopen. Share rendered WAV stems, not plug-in state or other DAW projects."
+
 private const val DIDNT_GET = "I didn't get that. Say it another way, or try one of these."
 
 /** Answers [line]. [next] is asked for only when somebody wants to know what to do now. */
@@ -48,7 +54,7 @@ fun Barvis.reply(line: String, where: Where, names: Collection<String> = emptyLi
             else Reply("That one is yours to tap. I'll show you where.", buttons = listOf(Choice("Show me", h.steps, main = true)), took = h.took())
         is Heard.Which -> Reply("Which one?", buttons = h.any.mapNotNull { it.choice() }, took = h.took())
         is Heard.Explain -> explain(h.how)
-        is Heard.No -> Reply(h.what?.answer ?: "Deivox can't do that, as far as I know.", buttons = listOfNotNull(h.what?.act?.let { Choice(it.button(), listOf(Step(it))) }), took = h.took())
+        is Heard.No -> if (h.what == Cannot.Plugins && hasVst()) Reply(WINDOWS_PLUGINS, took = h.took()) else Reply(h.what?.answer ?: "Deivox can't do that, as far as I know.", buttons = listOfNotNull(h.what?.act?.let { Choice(it.button(), listOf(Step(it))) }), took = h.took())
         is Heard.Lost -> if (h.near.isEmpty()) Reply(DIDNT_GET, examples = true, took = h.took())
             else Reply("I didn't get that. Was it one of these?", buttons = h.near.mapNotNull { Heard.Do(listOf(it)).choice() }, took = h.took())
     }
