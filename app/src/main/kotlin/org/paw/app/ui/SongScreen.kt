@@ -59,7 +59,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.isBeat
 import org.paw.app.barvis.Act
 import org.paw.app.barvis.Done
@@ -212,14 +211,12 @@ fun SongScreen(
     LaunchedEffect(controller, todo) {
         if (todo.isEmpty()) return@LaunchedEffect
         onTodo()
-        for ((i, s) in todo.withIndex()) {
-            // A song that has just opened is still opening its microphone.
-            if (s.act == Act.Record) withTimeoutOrNull(6_000) { snapshotFlow { controller.status.inputOpen && !controller.importing }.first { it } }
-            when (val d = doSteps(listOf(s))) {
-                is Done.Yes -> if (i == todo.lastIndex) d.say?.let { controller.message = it }
-                is Done.Not -> { controller.message = d.why; break }
-                Done.Elsewhere -> break
-            }
+        // Recording opens its input on demand. Waiting for an already-open mic
+        // here races onTodo and could cancel the rest of a chain on recomposition.
+        when (val d = doSteps(todo)) {
+            is Done.Yes -> d.say?.let { controller.message = it }
+            is Done.Not -> controller.message = d.why
+            Done.Elsewhere -> controller.message = "Ask for this outside the song."
         }
     }
 
@@ -354,6 +351,14 @@ fun SongScreen(
                     BarvisHost(
                         Where.Song, run = { doSteps(it) }, say = { controller.message = it }, names = names, next = { controller.whatNext() },
                         taking = { controller.taking }, send = onMiss, ears = ears,
+                        project = controller,
+                        guard = {
+                            val before = controller.song
+                            val track = controller.selectedTrack
+                            val clip = controller.selectedClip
+                            val valid = { before === controller.song && track == controller.selectedTrack && clip == controller.selectedClip }
+                            valid
+                        },
                     ),
                     onClose = { ui.barvisOpen = false }, modifier = Modifier.padding(top = 6.dp), listening = ui.barvisListens,
                 )

@@ -31,9 +31,7 @@ const yes = (say = null) => ({ say }), not = (why) => ({ not: why });
 const go = (path, say) => { session.open(path); return yes(say); }, tab = (t, say) => { session.select(t); return yes(say); };
 const to = (slot, none, path, say) => { const who = slot.trim().replace(/^@/, ''); if (!who) session.open(none); else session.call(() => find(who, (p) => session.open(path(p.handle)))); return yes(say); };
 /** What is to be done in the song that opens next; whoever opens it takes it along. */
-let waiting = null;
-const take = () => { const w = waiting; waiting = null; return w || ''; };
-const inSong = (open) => { session.hideSheet(); Promise.resolve().then(async () => { const w = take(); if (w) await studio.later(w); await open(); }); return yes(); };
+const inSong = (open) => { session.hideSheet(); Promise.resolve().then(open).catch(() => session.say("Couldn’t open Studio. Check your song before trying again.")); return yes(); };
 
 /** What each act does, by its id in the app's Acts.kt. Acts that belong into a song have none here. */
 export const DOORS = {
@@ -48,8 +46,14 @@ export const DOORS = {
   featured: () => go('/featured'), playlists: () => go('/playlists?by=artists'), collabs: () => go('/collabs'), edit_profile: () => go('/edit-page'), settings: () => go('/settings'),
   studio_settings: () => { session.hideSheet(); studio.settings(); return yes(); },
   membership: () => go('/membership'), security: () => go('/security'), blocked: () => go('/blocked'), report_problem: () => go('/problem'), credits_page: () => go('/credits'),
-  new_song: () => inSong(() => studio.bare(null)), write: () => inSong(() => studio.write()), make_beat: () => { session.hideSheet(); studio.makeBeat(); return yes(); },
-  open_song: (s) => { session.hideSheet(); Promise.resolve().then(async () => { const name = s.trim(); if (!(await studio.openSong(name, take()))) { session.select('studio'); session.say(name ? `I don't see “${name}” in your songs` : "There's no song in your studio yet"); } }); return yes(); },
+  new_song: (_, steps) => inSong(() => studio.bare(null, steps())), write: (_, steps) => inSong(() => studio.write(steps())), make_beat: () => { session.hideSheet(); studio.makeBeat(); return yes(); },
+  open_song: (s, steps) => inSong(async () => {
+    const name = s.trim();
+    if (!(await studio.openSong(name, steps()))) {
+      session.select('studio');
+      session.say("Couldn't open a unique local song. Select it in Studio.");
+    }
+  }),
   what_now: () => tab('studio'),
   post_song: () => go('/post'), post_photo: () => go('/photo'), share_beat: () => go('/post-beat'), start_battle: (s) => to(s, '/verse?call=', (h) => `/verse?call=${h}`),
   new_collab: (s) => to(s, '/collab/new', (h) => `/collab/new?with=${h}`), new_crew: () => go('/crew-new'), new_room: () => go('/room-new?kind=private'),
@@ -74,10 +78,11 @@ const FREE = new Set(['studio', 'new_song', 'write', 'make_beat', 'open_song', '
 /** Does the steps and says what became of them. */
 export async function run(steps) {
   const b = await load();
+  let waiting = ''; // Scoped to this dispatch, even when Studio starts asynchronously.
   return b.run(steps, (s) => {
     if (s.inSong) return null;
     if (!session.signedIn && !FREE.has(s.id)) { session.open('/account'); return not('That needs an account. You can join or sign in here'); }
-    return DOORS[s.id](s.slot);
+    return DOORS[s.id](s.slot, () => waiting);
   }, (rest) => { waiting = b.pack(rest); });
 }
 /** From inside a song: it has been left, and this comes now. */

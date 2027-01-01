@@ -39,3 +39,22 @@ internal fun nextInSong(empty: Boolean, vocal: Boolean, accompaniment: Boolean):
         else -> Next("Check how the voice sits with the music before exporting.", "Mixer" to one(Act.Mixer), "Mastering" to one(Act.Mastering), "Export" to one(Act.Export))
     }
 }
+
+internal val mixEdits = setOf(Act.Mute, Act.Solo, Act.Volume)
+
+/** A partial parse must not redirect a named edit onto the selected track. */
+internal fun checkMixRequest(line: String, steps: List<Step>): String? {
+    val edit = steps.singleOrNull { it.act in mixEdits } ?: return null
+    val text = line.trim().lowercase()
+    if (Regex("""\b(?:do not|don['’]?t|never|cancel)\b""").containsMatchIn(text))
+        return "No change. Ask for the edit you want."
+    if (steps.size == 1 && Regex("""\b(?:and|or|then|both|all)\b|,""").containsMatchIn(text))
+        return "Which track? Ask for one edit at a time."
+    if (edit.act == Act.Volume && Regex("""\d\s*(?:db|decibels?|%)""").containsMatchIn(text))
+        return "I move the fader in 3 dB steps. Use the mixer for an exact value."
+    val implicit = edit.slot in setOf("", "on", "up", "down")
+    if (implicit && !Regex("""\b(?:this|that|it|selected|current)\b""").containsMatchIn(text) &&
+        text !in setOf("mute", "unmute", "solo", "volume up", "volume down", "louder", "quieter"))
+        return "Which track? Select it, then ask about this track."
+    return null
+}

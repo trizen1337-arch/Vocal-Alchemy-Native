@@ -1,7 +1,6 @@
 package org.paw.app.ui
 
 import kotlin.math.pow
-import kotlin.math.roundToInt
 import org.paw.app.SongController
 import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.barvis.Act
@@ -30,20 +29,27 @@ import org.paw.app.model.shownEffects
 private const val NUDGE_DB = 3f
 
 /** Something is being recorded, a voice or notes. */
-internal val SongController.taking: Boolean get() = status.recording || status.recPending || startingRecord || recordingNotes != null
+internal val SongController.taking: Boolean get() = status.recording || status.recPending || recordWhenOpen || startingRecord || recordingNotes != null
 
 /** Does [step] in the open song. */
 internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Unit, pickExport: Boolean = true): Done {
     // While a take runs, it is the only thing that matters.
-    if (taking && step.act != Act.Stop) return Done.Not("You're recording. Say stop, or tap the red button first")
+    if (step.act != Act.Stop && (taking || takeRunning)) return Done.Not("You're recording. Say stop, or tap the red button first")
+    if (step.act.inSong && exporting && step.act != Act.Stop) return Done.Not("Wait for export to finish.")
+    if (step.act in setOf(Act.Click, Act.Monitor, Act.Autotune, Act.Loop) && step.slot !in setOf("", "on", "off"))
+        return Done.Not("Say on or off.")
+    if (lookOnly != null && (step.act.kind == org.paw.app.barvis.Kind.Song ||
+            step.act in setOf(Act.Record, Act.Retake, Act.Loop, Act.Click, Act.Monitor, Act.AddBeat) ||
+            step.act == Act.Keys && song.tracks.none { it.kind == TRACK_INSTRUMENT }))
+        return Done.Not("Wait for your turn before editing this shared song.")
     fun panel(p: SongPanel): Done { ui.open(p); return Done.Yes() }
     fun mode(m: SongMode): Done { ui.close(); ui.mode = m; return Done.Yes() }
     val selected = selectedTrack?.let { song.track(it) }
     val voices = song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing && it.knownRole()?.voice == true }
     val voice = when {
         selectedTrack != null && selected == null -> null
-        selected in voices -> selected
-        else -> voices.singleOrNull()
+        selected != null && selected in voices -> selected
+        else -> voices.singleOrNull { it.knownRole() == MixRole.Lead } ?: voices.singleOrNull()
     }
     val input = selected?.takeIf { it.kind == TRACK_AUDIO && !it.backing } ?: voice
     val on = step.slot != "off"
@@ -70,10 +76,13 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
                 return Done.Not("Which track should record? Select an audio track first.")
             input?.let { selectTrack(this, ui, it.id) }
             mode(SongMode.Tracks)
+            val previous = message
             toggleRecord(voice = true)
-            Done.Yes()
+            val note = message?.takeIf { it != previous }
+            if (!takeRunning && !recordWhenOpen) Done.Not(note ?: "Recording didn't start. Check the input and permissions.")
+            else Done.Yes(note ?: "Recording requested. Check the transport.")
         }
-        Act.Stop -> { if (taking) toggleRecord() else stopAll(); Done.Yes() }
+        Act.Stop -> { if (taking || takeRunning) toggleRecord() else stopAll(); Done.Yes() }
         Act.Play -> { if (status.transport == TRANSPORT_STOPPED) playPause(); Done.Yes() }
         Act.Pause -> { if (status.transport != TRANSPORT_STOPPED) playPause(); Done.Yes() }
         Act.Restart -> { seek(0); Done.Yes("Back at the start") }
@@ -113,44 +122,71 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.EvenOut -> showOn(ui, step.slot, level = true) { ChopSettings() to "I compare each phrase with the ones around it. Nothing changes until you tap Even out" }
         Act.Undo -> if (canUndo) { undo(); Done.Yes("Taken back. Redo is beside it") } else Done.Not("There's nothing to take back")
         Act.Redo -> if (canRedo) { redo(); Done.Yes("It's back") } else Done.Not("There's nothing to bring back")
-        Act.Retake -> if (canRetake) { retake(); Done.Yes() } else Done.Not("There's no take to do over yet")
-        Act.Loop -> { if (on != song.loopEnabled || song.loopEnd <= song.loopStart) toggleLoop(this); Done.Yes(if (song.loopEnabled) "Loop is on" else "Loop is off") }
+        Act.Retake -> if (canRetake) { ui.askRetake = true; Done.Yes("Confirm Retake to record again.") } else Done.Not("There's no take to do over yet")
+        Act.Loop -> {
+            if (on != song.loopEnabled) {
+                if (on) toggleLoop(this) else setLoopEnabled(false)
+            }
+            if (song.loopEnabled != on) Done.Not("No loop region available.")
+            else Done.Yes(if (on) "Loop is on" else "Loop is off")
+        }
         Act.Click -> { setClick(on); Done.Yes(if (on) "Click is on" else "Click is off") }
         Act.Monitor -> if (input == null) Done.Not(NO_VOICE) else { setMonitor(input.id, on); Done.Yes("Monitoring ${if (on) "enabled" else "disabled"} on ${input.name}") }
 
         Act.SetTempo -> {
             val now = song.tempoBpm
             val bpm = when (step.slot) { "faster" -> now + 5; "slower" -> now - 5; else -> step.slot.toFloatOrNull() }
-            if (bpm == null) panel(SongPanel.Tempo) else { setTempo(bpm.coerceIn(30f, 300f)); Done.Yes("${song.tempoBpm.roundToInt()} BPM") }
+            when {
+                step.slot.isBlank() -> panel(SongPanel.Tempo)
+                bpm == null || !bpm.isFinite() || bpm !in 30f..300f -> Done.Not("Choose 30 to 300 BPM.")
+                else -> { setTempo(bpm); Done.Yes("${song.tempoBpm.toString().removeSuffix(".0")} BPM.") }
+            }
         }
         Act.CountIn -> {
-            val bars = if (on) step.slot.toFloatOrNull()?.toInt() ?: 1 else 0
-            setCountIn(bars.coerceIn(0, 2))
+            val bars = when (step.slot) {
+                "off", "0" -> 0
+                "", "on", "1" -> 1
+                "2" -> 2
+                else -> return Done.Not("Choose a one or two bar count-in, or turn it off.")
+            }
+            setCountIn(bars)
             Done.Yes(if (bars == 0) "No count before recording" else if (bars == 1) "One bar before recording" else "Two bars before recording")
         }
-        Act.Mute -> (step.slot == "on" || step.slot.endsWith(" on")).let { back -> change(step.slot.but("on")) { t -> t.copy(mute = !back) }?.let { Done.Yes("${it.said()} ${if (back) "is back on" else "is muted"}. Undo takes it back") } } ?: noSuch(step.slot.but("on", "up", "down"))
-        Act.Solo -> change(step.slot) { it.copy(solo = true) }?.let { Done.Yes("Only ${it.said()} now. Undo takes it back") } ?: noSuch(step.slot.but("on", "up", "down"))
+        Act.Mute -> (step.slot == "on" || step.slot.endsWith(" on")).let { back -> change(step.slot.but("on")) { t -> t.copy(mute = !back) }?.let { Done.Yes("${it.name} ${if (back) "is back on" else "is muted"}. Undo takes it back") } } ?: noSuch(step.slot.but("on", "up", "down"))
+        Act.Solo -> change(step.slot) { it.copy(solo = true) }?.let { Done.Yes("Solo enabled on ${it.name}. Undo takes it back") } ?: noSuch(step.slot.but("on", "up", "down"))
         Act.Volume -> {
-            val up = !step.slot.endsWith("down")
+            val direction = step.slot.substringAfterLast(' ')
+            if (direction != "up" && direction != "down") return Done.Not("Turn which track up or down?")
+            val up = direction == "up"
             val by = 10f.pow((if (up) NUDGE_DB else -NUDGE_DB) / 20f)
-            change(step.slot.but("up", "down")) { it.copy(gain = (it.gain * by).coerceIn(0f, 4f)) }?.let { Done.Yes("${it.said()} ${if (up) "up" else "down"} 3 dB. Undo takes it back") } ?: run { mode(SongMode.Mix); noSuch(step.slot.but("up", "down")) }
+            val word = step.slot.but("up", "down")
+            val t = meant(word) ?: return noSuch(word)
+            val gain = t.gain * by
+            if (!gain.isFinite() || gain <= 0f || gain > 4f) return Done.Not("Can't move ${t.name} 3 dB within its fader range.")
+            updateTrack(t.id) { it.copy(gain = gain) }
+            Done.Yes("${t.name} $direction 3 dB. Undo takes it back.")
         }
-        Act.Autotune -> if (voice == null) Done.Not(NO_VOICE) else { switchTune(voice.id, on); trackPanel(ui, voice, InspectorTab.Tune) }
+        Act.Autotune -> if (voice == null) Done.Not(NO_VOICE) else {
+            switchTune(voice.id, on)
+            if ((song.track(voice.id)?.tune?.on == true) != on) Done.Not("Pitch correction isn't available.")
+            else { trackPanel(ui, voice, InspectorTab.Tune); Done.Yes("Pitch correction ${if (on) "on" else "off"} for ${voice.name}.") }
+        }
         Act.SaySound -> {
             val said = readSound(step.slot)
             when {
                 voice == null -> Done.Not(NO_VOICE)
                 // Somebody's own effects aren't thrown out on a word: Say it opens with the words in it, and the tap is theirs.
                 voice.shownEffects.isNotEmpty() || said.effects.isEmpty() && said.faderDb == 0f -> { selectTrack(this, ui, voice.id); ui.open(SongPanel.Inspector(voice.id, InspectorTab.Fx, say = step.slot)); Done.Yes() }
-                else -> { applySaid(voice.id, said, step.slot); trackPanel(ui, voice, InspectorTab.Fx); Done.Yes("“${said.name}” is on ${voice.name}. Undo takes it back") }
+                !applySaid(voice.id, said, step.slot) -> Done.Not(message ?: "Couldn't apply this sound.")
+                else -> { trackPanel(ui, voice, InspectorTab.Fx); Done.Yes("“${said.name}” is on ${voice.name}. Undo takes it back") }
             }
         }
-        Act.AddDrums -> { ui.openBeats(addBeatTrack()); Done.Yes() }
-        Act.AddInstrument -> { ui.addInstrument(this); Done.Yes() }
+        Act.AddDrums -> { ui.openBeats(addBeatTrack()); Done.Yes("Added a drum track.") }
+        Act.AddInstrument -> { ui.addInstrument(this); Done.Yes("Added an instrument track.") }
         Act.AddTrack -> { addTrack(); selectTrack(this, ui, song.tracks.last().id); mode(SongMode.Tracks); Done.Yes("${song.tracks.last().name} is there, and Record goes to it") }
         Act.DeleteTake -> { ui.open(SongPanel.Takes); Done.Yes("Deleting is yours to do. It stays for 7 days") }
 
-        Act.WhatNow -> Done.Yes(whatNext()?.why)
+        Act.WhatNow -> Done.Yes(whatNext().why)
 
         // Everything else is outside a song: whoever holds the screen leaves it first.
         Act.Feed, Act.Studio, Act.Discover, Act.Me, Act.Search, Act.Person, Act.Followers, Act.MyStats, Act.Charts, Act.CrewClash, Act.Battles, Act.Contests, Act.Beats, Act.BeatDay, Act.Crews, Act.Chats, Act.Chat, Act.Activity, Act.Judge,
@@ -230,15 +266,14 @@ private fun SongController.meant(word: String): Track? {
     return song.tracks.target(w, selectedTrack, { it.id }, { it.name }) { role != null && it.knownRole() == role }
 }
 
-private fun SongController.change(word: String, to: (Track) -> Track): List<Track>? {
+private fun SongController.change(word: String, to: (Track) -> Track): Track? {
     val track = meant(word) ?: return null
     val updated = to(track)
     if (updated == track) return null
     updateTrack(track.id) { updated }
-    return listOf(updated)
+    return song.track(track.id)?.takeIf { it == updated }
 }
 
-private fun List<Track>.said(): String = if (size == 1) first().name else "$size tracks"
 /** "Voice up" without the "up"; with nothing before it, it is the track that is chosen. */
 private fun String.but(vararg ends: String): String = ends.firstOrNull { this == it || endsWith(" $it") }?.let { removeSuffix(it).trim() } ?: this
 private fun noSuch(word: String): Done = Done.Not("No change. Which track${if (word.isBlank()) "" else " for “${word.removePrefix("=")}”"}? Select one and check its current setting.")

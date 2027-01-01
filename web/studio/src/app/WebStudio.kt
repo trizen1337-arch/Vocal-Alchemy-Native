@@ -2,6 +2,7 @@
 // the settings, and the doors between the studio and the social side.
 package org.paw.app
 
+import org.paw.app.barvis.songNamed
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -143,7 +144,7 @@ private fun Studio() {
     var parting by remember { mutableStateOf<SharedDesk?>(null) }
     var afterwards by remember { mutableStateOf<() -> Unit>({}) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
-    var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+    var todo by remember { mutableStateOf<Pair<SongController, List<org.paw.app.barvis.Step>>?>(null) }
     val rescue = RescueDesk.state
     LaunchedEffect(rescue) { if (rescue is org.paw.app.ui.RescueState.Done || rescue is org.paw.app.ui.RescueState.Working) entries = store.list() }
     // Its progress shows over the list.
@@ -188,8 +189,10 @@ private fun Studio() {
     val outDevice = endpoints.outputs.firstOrNull { it.key == outPref } ?: endpoints.outputs.firstOrNull()
 
     /** @return true when a song opened. */
-    suspend fun openSong(dir: File) {
-        if (opening) return
+    var pendingSteps by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+    fun consumeSteps() = pendingSteps.also { pendingSteps = emptyList() }
+    suspend fun openSong(dir: File, steps: List<org.paw.app.barvis.Step> = emptyList()) {
+        if (opening) { if (steps.isNotEmpty()) toast("Studio is busy. Steps skipped."); return }
         opening = true
         try {
             bringSong(dir)
@@ -207,6 +210,7 @@ private fun Studio() {
                 it.cypher = planOf(page.cypher(runCatching { File(dir, NOTE).readText() }.getOrNull(), "verse"))
                 if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
             }
+            todo = controller?.let { it to steps }
             nav = Nav.Song
         } finally { opening = false }
     }
@@ -318,10 +322,11 @@ private fun Studio() {
     val micOrUsb = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
     SideEffect {
         door.newSong = { title, sound, note, lyrics, verses ->
+            val steps = consumeSteps()
             create({ store.createVocalSession(micOrUsb, title) }) { dir ->
                 if (note != null) runCatching { File(dir, NOTE).writeText(note) }
                 if (lyrics) openOn = SongPanel.Lyrics
-                openSong(dir)
+                openSong(dir, steps)
                 val whole = planOf(page.cypher(note, "cypher"))
                 if (sound != null) controller?.let { c ->
                     val verse = c.cypher
@@ -336,13 +341,18 @@ private fun Studio() {
         door.openShared = { id, title, from, sound -> scope.launch { openShared(id, title, from?.let { File(store.root, it) }, sound, micOrUsb) } }
         door.beat = { beats?.let { b -> listOf(b.recipe.name, if (b.making) "making" else "made", b.error ?: b.unmixed ?: "", "${b.controller.playheadFrame}").joinToString("|") } }
         door.settings = { nav = Nav.Options(fromSong = false) }
-        door.later = { todo = org.paw.app.barvis.unpacked(it) }
+        door.later = { pendingSteps = org.paw.app.barvis.unpacked(it) }
         door.openSong = { name ->
-            val said = org.paw.app.barvis.plainName(name)
+            val steps = consumeSteps()
             val all = store.list().sortedByDescending { it.lastModified }
-            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: if (said.length >= 3) all.firstOrNull { org.paw.app.barvis.plainName(it.name).startsWith(said) } else null
-            if (e != null) scope.launch { openSong(e.dir) }
-            e != null
+            val e = all.songNamed(name) { it.name }
+            if (e != null && org.paw.app.model.SharedLink.of(e.dir) != null) {
+                toast("Open the shared song from Studio to check access first.")
+                false
+            } else {
+                if (e != null) scope.launch { openSong(e.dir, steps) }
+                e != null
+            }
         }
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
@@ -447,8 +457,8 @@ private fun Studio() {
                         onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") } }) else null,
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
                         elsewhere = { steps -> leaveSong { page.barvis(steps.packed()) }; org.paw.app.barvis.Done.Yes() },
-                        todo = todo,
-                        onTodo = { todo = emptyList() },
+                        todo = todo?.takeIf { it.first === c }?.second.orEmpty(),
+                        onTodo = { todo = null },
                         names = (page.names() as Array<String>).toList(),
                         ears = remember(c) {
                             BarvisEars(

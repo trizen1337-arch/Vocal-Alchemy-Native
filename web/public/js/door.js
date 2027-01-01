@@ -73,8 +73,8 @@ export const studio = {
   /** Opens a beat that is only known by name, as the one under a verse. */
   recordOnTag: (tag, goal) => session.call(async () => studio.recordOn((await api.get(`/v1/beats/${tag.id}`)).beat, goal)),
   /** A new song in the studio without a beat. */
-  bare: (goal = null) => { player.stop(); return session.call(async () => (await open()).record('Acapella', null, null, goal)); },
-  write: () => session.call(async () => (await open()).write()),
+  bare: (goal = null, steps = '') => { player.stop(); return session.call(async () => (await open()).record('Acapella', null, null, goal, steps)); },
+  write: (steps = '') => session.call(async () => (await open()).write(steps)),
   /** For Barvis: a song by name, and what to do in the one that opens next. */
   openSong: (name, then) => { player.stop(); return session.call(async () => { const s = await open(); s.wake(); return s.openSong(name, then); }); },
   later: async (steps) => (await open()).later(steps),

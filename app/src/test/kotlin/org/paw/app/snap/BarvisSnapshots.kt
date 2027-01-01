@@ -22,6 +22,7 @@ import org.paw.app.barvis.Miss
 import org.paw.app.barvis.Step
 import org.paw.app.barvis.Where
 import org.paw.app.barvis.reply
+import org.paw.app.barvis.spoken
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.ui.SongPanel
@@ -186,5 +187,40 @@ class BarvisSnapshots : SnapshotBase() {
             assertTrue(c.barvis(Step(Act.Solo), ui, {}) is Done.Not)
             assertEquals(duplicate, c.song)
         }
+    }
+
+    @Test fun barvis_keeps_undo_and_rejects_invalid_settings() {
+        val c = controller()
+        val ui = song(c)
+        compose.runOnIdle {
+            fun doIt(act: Act, slot: String = "") = c.barvis(Step(act, slot), ui, {})
+            val before = c.song
+            assertTrue(doIt(Act.CountIn, "4") is Done.Not)
+            assertTrue(doIt(Act.SetTempo, "NaN") is Done.Not)
+            assertTrue(doIt(Act.Volume, "voice") is Done.Not)
+            assertEquals(before, c.song)
+            assertTrue(doIt(Act.Mute, "voice") is Done.Yes)
+            assertTrue(c.song.track(2)!!.mute)
+            assertTrue(doIt(Act.Undo) is Done.Yes)
+            assertEquals(before.track(2)!!.mute, c.song.track(2)!!.mute)
+        }
+    }
+
+    @Test fun spoken_confirmation_does_not_follow_a_changed_selection() {
+        val c = controller()
+        val ears = FakeEars()
+        song(c, ears = ears)
+        open()
+        compose.runOnIdle { c.selectedTrack = 2 }
+        compose.onNodeWithTag("barvis-mic").performClick()
+        val before = c.song
+        compose.runOnIdle { ears.done("turn this track up") }
+        settle()
+        val label = BarvisHome.barvis!!.spoken("turn this track up", Where.Song).buttons.single().label
+        compose.runOnIdle { c.selectedTrack = 3 }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("The song or selection changed. Ask again.").assertExists()
+        assertEquals(before, c.song)
     }
 }

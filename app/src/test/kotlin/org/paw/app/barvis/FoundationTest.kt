@@ -47,4 +47,44 @@ class FoundationTest {
             assertEquals(listOf(Act.Play, Act.Mixer), n.ways.flatMap { it.second }.map { it.act })
         }
     }
+
+    @Test fun aFailureKeepsTheEarlierResultAndStopsTheTail() {
+        val ran = mutableListOf<Act>()
+        val result = runSteps(listOf(Step(Act.SetTempo, "98"), Step(Act.Mute), Step(Act.Record)), {
+            ran += it.act
+            if (it.act == Act.SetTempo) Done.Yes("98 BPM.") else Done.Not("Which track?")
+        })
+        assertEquals("98 BPM. Which track?", (result as Done.Not).why)
+        assertEquals(listOf(Act.SetTempo, Act.Mute), ran)
+        val outside = runSteps(listOf(Step(Act.Undo), Step(Act.Feed)),
+            { if (it.act == Act.Undo) Done.Yes("Undone.") else Done.Elsewhere },
+            elsewhere = { Done.Not("Offline.") })
+        assertEquals("Undone. Offline.", (outside as Done.Not).why)
+    }
+
+    @Test fun noDroppedTailOrUnexpectedRecording() {
+        for (chain in listOf(listOf(Act.NewSong, Act.SetTempo, Act.Feed), listOf(Act.Record, Act.Play), listOf(Act.Retake, Act.Undo))) {
+            val result = runSteps(chain.map { Step(it) }, { error("Unexpected dispatch") }, { error("Unexpected queue") })
+            assertTrue(result is Done.Not)
+        }
+        assertTrue(unpacked("bad\t\nrecord\t").isEmpty())
+    }
+
+    @Test fun ambiguousProjectsAreNotOpened() {
+        val songs = listOf("night one", "night two", "storm")
+        assertNull(songs.songNamed("night") { it })
+        assertNull((songs + "Storm").songNamed("storm") { it })
+        assertEquals("storm", songs.songNamed("sto") { it })
+        assertEquals("night one", songs.songNamed("") { it })
+    }
+
+    @Test fun uncertainTargetsAndUnsupportedAmountsCannotReachTheMixer() {
+        fun reason(line: String, slot: String) = checkMixRequest(line, listOf(Step(Act.Volume, slot)))
+        assertNotNull(reason("turn the voice down 6 dB", "voice down"))
+        assertNotNull(reason("lower the quire track just a little bit please", "down"))
+        assertNotNull(reason("turn guitar and bass down", "guitar down"))
+        assertNull(reason("turn this track up", "up"))
+        assertNull(reason("turn the beat down", "beat down"))
+        assertTrue(runSteps(listOf(Step(Act.Mute, "beat"), Step(Act.Solo, "voice")), { error("unconfirmed edits") }) is Done.Not)
+    }
 }

@@ -31,6 +31,7 @@ val EXAMPLES_IN_SONG = listOf("Turn the voice up", "Mix for me", "Dark with a li
 
 const val BARVIS_ASKS = "Where to, or what do you need?"
 const val BARVIS_LINE = "Say what you want, he opens it"
+private val vstFormat = Regex("""\bvst(?:[ -]?[23])?s?\b""", RegexOption.IGNORE_CASE)
 private const val WINDOWS_PLUGINS =
     "Windows x64 preview supports trusted stereo VST3s with your user permissions. Stop recording and exporting first. " +
     "Use Effects → + VST3 on audio, return or master, or Keys → VST3 → Instrument. One per strip, four per project. " +
@@ -41,7 +42,9 @@ private const val DIDNT_GET = "I didn't get that. Say it another way, or try one
 
 /** Answers [line]. [next] is asked for only when somebody wants to know what to do now. */
 fun Barvis.reply(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false): Reply {
-    val h = hear(line, where, names)
+    // The trained ear can otherwise rank generic Effects or unrelated help
+    // above the explicit format, especially in questions.
+    val h = if (vstFormat.containsMatchIn(line)) Heard.No(Cannot.Plugins) else hear(line, where, names)
     // While a take runs it is the only thing that matters: stop, and nothing else.
     if (taking) return if (h is Heard.Do && h.steps.size == 1 && h.steps[0].act in STOPS) Reply("", go = listOf(Step(Act.Stop)), took = Act.Stop.id) else Reply("You're recording. Say stop, or tap the red button first", took = h.took())
     if (h is Heard.Do && h.steps.any { it.act == Act.WhatNow }) {
@@ -93,25 +96,56 @@ val OPENS_SONG = setOf(Act.NewSong, Act.OpenSong, Act.Write)
  * belongs outside the open song goes to [elsewhere] with all that follows.
  */
 fun runSteps(steps: List<Step>, act: (Step) -> Done, later: (List<Step>) -> Unit = {}, elsewhere: ((List<Step>) -> Done)? = null): Done {
-    var said: String? = null
+    if (steps.count { it.act in mixEdits } > 1)
+        return Done.Not("Ask for one mixer change at a time so you can check and undo each one.")
+    val history = mutableListOf<String>()
+    fun report(reason: String) = Done.Not((history + reason).joinToString(" "))
     for ((i, s) in steps.withIndex()) {
         val rest = steps.drop(i + 1)
+        if (s.act in OPENS_SONG && rest.any { !it.act.inSong })
+            return report("Ask for the outside steps separately. I didn't open a song.")
+        if (rest.isNotEmpty() && s.act in setOf(Act.Record, Act.Retake, Act.AddBeat, Act.Export))
+            return report("Ask for ${s.act.title} separately or last. I stopped before that step.")
         when (val d = act(s)) {
-            is Done.Yes -> said = d.say ?: said
-            is Done.Not -> return d
-            Done.Elsewhere -> return elsewhere?.invoke(steps.drop(i)) ?: Done.Not(if (s.act.inSong) "Open a song first, then I can do that" else "That's outside this song")
-        }
-        if (s.act in OPENS_SONG && rest.isNotEmpty()) {
-            val inside = rest.takeWhile { it.act.inSong }
-            if (inside.isNotEmpty()) { later(inside); return Done.Yes(said) }
+            is Done.Yes -> {
+                if (s.act in OPENS_SONG && rest.isNotEmpty()) {
+                    later(rest)
+                    return Done.Yes((history + "Requested ${s.act.title}. The next steps need the song to open.").joinToString(" "))
+                }
+                if (d.say != null) history += d.say
+                else if (steps.size > 1) history += "Requested ${s.act.title}."
+            }
+            is Done.Not -> return report(d.why)
+            Done.Elsewhere -> {
+                val out = elsewhere?.invoke(steps.drop(i))
+                return when (out) {
+                    is Done.Not -> report(out.why)
+                    is Done.Yes -> Done.Yes((history + listOfNotNull(out.say)).joinToString(" ").ifBlank { null })
+                    else -> report(if (s.act.inSong) "Open a song first, then I can do that" else "That's outside this song")
+                }
+            }
         }
     }
-    return Done.Yes(said)
+    return Done.Yes(history.joinToString(" ").ifBlank { null })
 }
 
 /** Steps as one line of text, for handing them from one side of the website to the other. */
 fun List<Step>.packed(): String = joinToString("\n") { it.act.id + "\t" + it.slot.replace('\n', ' ').replace('\t', ' ') }
-fun unpacked(text: String): List<Step> = text.split('\n').mapNotNull { l -> Act.byId[l.substringBefore('\t')]?.let { Step(it, l.substringAfter('\t', "")) } }
+fun unpacked(text: String): List<Step> = text.split('\n').map { line ->
+    if ('\t' !in line) return emptyList()
+    val act = Act.byId[line.substringBefore('\t')] ?: return emptyList()
+    Step(act, line.substringAfter('\t'))
+}
+
+/** Never choose the first of multiple songs that share a name or prefix. */
+fun <T> List<T>.songNamed(name: String, title: (T) -> String): T? {
+    if (name.isBlank()) return firstOrNull()
+    val said = plainName(name)
+    if (said.isEmpty()) return null
+    val exact = filter { plainName(title(it)) == said }
+    return if (exact.isNotEmpty()) exact.singleOrNull()
+    else if (said.length >= 3) singleOrNull { plainName(title(it)).startsWith(said) } else null
+}
 
 // Learning from what people really say ------------------------------------------------
 

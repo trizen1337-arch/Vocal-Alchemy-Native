@@ -74,13 +74,15 @@ class BarvisHost(
     val send: (Miss) -> Unit = {},
     /** Null where nothing can be spoken. */
     val ears: Ears? = null,
+    val project: Any? = null,
+    val guard: () -> (() -> Boolean) = { { true } },
 )
 
 /** [listening] starts with the microphone lit, [how] with that answer on it. */
 @Composable
 fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) {
     var words by rememberSaveable { mutableStateOf("") }
-    var reply by remember { mutableStateOf(how?.let(::explain)) }
+    var reply by remember(host.project) { mutableStateOf(how?.let(::explain)) }
     // What didn't work, or why there is nothing to do.
     var trouble by remember { mutableStateOf<String?>(null) }
     var lit by remember { mutableStateOf(false) }
@@ -95,7 +97,19 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     LaunchedEffect(Unit) { BarvisHome.load() }
     val barvis = BarvisHome.barvis
 
+    var request by remember { mutableStateOf("") }
+    var current by remember(host.project) { mutableStateOf(host.guard()) }
     fun run(steps: List<Step>) {
+        if (steps.any { it.act != org.paw.app.barvis.Act.Stop } && !current()) {
+            trouble = "The song or selection changed. Ask again."
+            reply = null
+            return
+        }
+        if (request.isNotBlank()) org.paw.app.barvis.checkMixRequest(request, steps)?.let {
+            trouble = it
+            reply = null
+            return
+        }
         when (val d = host.run(steps)) {
             is Done.Yes -> { onClose(); d.say?.let(host.say) }
             is Done.Not -> { trouble = d.why; reply = null }
@@ -105,9 +119,10 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     fun ask(line: String, speech: Boolean = false) {
         if (lit || line.isBlank() || barvis == null) return
         trouble = null; miss = null; thanks = false
-        if (!speech) heard = emptyList()
+        if (!speech) { heard = emptyList(); current = host.guard() }
         val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking())
             else barvis.reply(line, host.where, host.names, host.next, host.taking())
+        request = line
         BarvisHome.last = Miss(line.trim(), host.where, r.took)
         if (r.go.isNotEmpty()) run(r.go) else reply = r
     }
@@ -115,6 +130,7 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         val e = ears ?: return
         if (host.taking()) { trouble = "You're recording. The microphone is taken"; return }
         words = ""; reply = null; trouble = null; miss = null; heard = emptyList(); regions = false; lit = true
+        current = host.guard()
         e.listen(part = { words = it.take(LONGEST) }, done = { line ->
             lit = false
             words = line.take(LONGEST)

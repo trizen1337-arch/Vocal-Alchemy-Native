@@ -1,8 +1,8 @@
 # DX-BV3-A01 · Beta 8 dispatch inventory
 
-Base `7312f237625df8b72ee98055169c551a092b8feb`. Source coverage only. **All rows are untested end to end on devices.** W means a working code path exists for the registered operation, P means partial (handoff, platform-dependent, confirmation or preview), — means no direct handler. Website means outside the song. Windows includes both web surfaces. Help W means the answer exists, P means instructions depend on client or feature availability. A limitation entry explains a boundary and never proves the underlying operation works.
+Base `7312f237625df8b72ee98055169c551a092b8feb`. Source coverage only. **All rows are untested end to end on devices.** W means a working code path exists for the registered operation, P means partial (handoff, platform-dependent, confirmation or preview), — means no direct handler. Website means outside the song. Its P for song actions means only via a song-opening chain. A standalone song action has no website handler. Windows includes both web surfaces. Help W means the answer exists, P means instructions depend on client or feature availability. A limitation entry explains a boundary and never proves the underlying operation works.
 
-Under 18 is a proposed allowlist, currently **all off**. Local means eligible only for isolated local use after server capability and founder approval. Closed includes mixed answers and destinations that can lead outside Studio. Recheck every button and chain independently before any rollout.
+Under 18 is a proposed allowlist, currently **all off**. Local means eligible only for isolated local use after server capability and founder approval. Closed includes mixed answers and destinations that can lead outside Studio. Recheck every button and chain independently before any rollout. Export is local files only. Its answer mentions posting, so that answer stays closed. The mixed WhatNow answer outside a project suggests judging and must also stay closed.
 
 Android uses `app/src/main/kotlin/org/paw/app/{social/BarvisSocial,ui/BarvisStudio}.kt`. Browser Studio shares the latter via `web/studio/patches.mjs` and hands off via `WebStudio.kt` and `room.js`. Website uses `web/studio/ear/src/Exports.kt` and `web/public/js/barvis.js`. Windows adds the optional insert bridge. Go opens a destination, Make starts a draft, Yours only shows the user's next tap. Live depends on transport and hardware.
 
@@ -116,7 +116,7 @@ Android uses `app/src/main/kotlin/org/paw/app/{social/BarvisSocial,ui/BarvisStud
 | HowTo.SaySound | W | W | W | W | Local |
 | HowTo.Mix | W | W | W | W | Local |
 | HowTo.Master | W | W | W | W | Local |
-| HowTo.Export | P | P | P | P | Local |
+| HowTo.Export | P | P | P | P | Closed |
 | HowTo.Post | W | W | W | W | Closed |
 | HowTo.Lyrics | W | W | W | W | Local |
 | HowTo.Tempo | W | W | W | W | Local |

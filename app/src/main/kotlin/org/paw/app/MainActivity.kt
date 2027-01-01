@@ -1,5 +1,6 @@
 package org.paw.app
 
+import org.paw.app.barvis.songNamed
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
                 // What the next song opens on: its lyrics, when that is what was asked for.
                 var openOn by remember { mutableStateOf<org.paw.app.ui.SongPanel?>(null) }
                 // What Barvis was asked to do in the song that is only opening.
-                var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+                var todo by remember { mutableStateOf<Pair<SongController, List<org.paw.app.barvis.Step>>?>(null) }
                 val songUi = remember(controller) { org.paw.app.ui.SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
@@ -522,15 +523,23 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.runtime.SideEffect {
                     social.studio = object : StudioDoor {
+                        // later() follows the open synchronously. A failed/deferred
+                        // open must never leave commands for an unrelated project.
+                        private var opened: SongController? = null
+                        private fun opening(action: () -> Unit) {
+                            val previous = controller
+                            action()
+                            opened = controller?.takeUnless { it === previous }
+                        }
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
-                            newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
+                            opening { newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null) }
                         override fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) = newSong(name, sound, beat, goal, null, verses)
                         override fun together(id: String, title: String, from: org.paw.app.social.OwnSong?, sound: File?) {
                             val go = { openShared(id, title, from?.let { store.dirFor(it.name) }, sound) }
                             if (controller != null) leaveSong(go) else go()
                         }
                         override fun songs() = store.list().filter { org.paw.app.model.SharedLink.of(it.dir) == null }.sortedByDescending { it.lastModified }.map { org.paw.app.social.OwnSong(it.name, it.lastModified) }
-                        override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
+                        override fun write() = opening { newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics) }
                         override fun makeBeat() = openBeats()
                         override fun mixes(): List<Mixdown> = store.list().filter { org.paw.app.model.SharedLink.of(it.dir)?.yours != false }.flatMap { e ->
                             // Read only: the folder isn't created for songs that have none.
@@ -539,14 +548,18 @@ class MainActivity : ComponentActivity() {
                         }.sortedByDescending { it.modified }
                         override fun settings() { nav = Nav.Options(fromSong = false) }
                         override fun openSong(name: String): Boolean {
-                            val said = org.paw.app.barvis.plainName(name)
                             val all = store.list().sortedByDescending { it.lastModified }
-                            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: all.filter { org.paw.app.barvis.plainName(it.name).startsWith(said) }.let { if (said.length >= 3) it.firstOrNull() else null }
+                            val e = all.songNamed(name) { it.name }
                             social.hideSheet()
-                            if (e != null) openOwn(e.dir)
+                            opening { if (e != null) openOwn(e.dir) }
                             return e != null
                         }
-                        override fun later(steps: List<org.paw.app.barvis.Step>) { todo = steps }
+                        override fun later(steps: List<org.paw.app.barvis.Step>) {
+                            val target = opened
+                            opened = null
+                            if (target != null && target === controller) todo = target to steps
+                            else Toast.makeText(this@MainActivity, "Steps skipped. Ask again inside the song.", Toast.LENGTH_LONG).show()
+                        }
                         override fun whatNext() = org.paw.app.barvis.nextOutside(store.list().maxByOrNull { it.lastModified }?.name)
                         override val ears get() = appEars
                     }
@@ -713,8 +726,8 @@ class MainActivity : ComponentActivity() {
                                     if (c.shared?.turn == true) { leaveSong { social.barvisDo(steps) }; org.paw.app.barvis.Done.Yes() }
                                     else { leaveSong(); social.barvisDo(steps) }
                                 },
-                                todo = todo,
-                                onTodo = { todo = emptyList() },
+                                todo = todo?.takeIf { it.first === c }?.second.orEmpty(),
+                                onTodo = { todo = null },
                                 names = social.barvisNames(),
                                 ears = songEars,
                                 onMiss = { social.barvisMissed(it) },
