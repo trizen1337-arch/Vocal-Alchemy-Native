@@ -395,6 +395,8 @@ private fun Studio() {
         )
     }
 
+    // The page shows them, as it does the credits (js/lessons.js). Off, or not known yet: no way there.
+    val lessons: (() -> Unit)? = if (page.lessonsOn() as Boolean) ({ page.lessons() }) else null
     Box(Modifier.fillMaxSize().background(Colors.bg)) {
         when (val here = nav) {
             Nav.Projects -> ProjectListScreen(
@@ -413,6 +415,7 @@ private fun Studio() {
                 onMakeBeat = { openBeats() },
                 onFindBeat = { page.findBeat() },
                 onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                onLessons = lessons,
                 leftBehind = emptyList(),
                 rescue = rescue,
                 onBringSongs = { bringSongs() },
@@ -443,6 +446,7 @@ private fun Studio() {
                         tl = songTimeline,
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                        onLessons = lessons,
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
                         onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") } }) else null,
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
@@ -497,6 +501,7 @@ private fun Studio() {
                     onBringSongs = if (c == null) ({ bringSongs() }) else null,
                     onProblem = { page.problem(soundOf(controller)) },
                     onCredits = { page.credits() },
+                    onLessons = lessons,
                 )
             }
         }

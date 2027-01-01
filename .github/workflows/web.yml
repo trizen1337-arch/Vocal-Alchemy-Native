@@ -253,6 +253,9 @@ jobs:
       - name: Every way in, on a phone
         working-directory: web
         run: mkdir -p /tmp/look && node --no-warnings test/ways-in-browser.js ${{ matrix.browser }} /tmp/look
+      - name: The picture lessons, off and on
+        working-directory: web
+        run: mkdir -p /tmp/look && node --no-warnings test/lessons-browser.js ${{ matrix.browser }} /tmp/look
       - name: Listening, the stations and the tags, on a phone and at a desk
         working-directory: web
         run: mkdir -p /tmp/look && node --no-warnings test/listen-browser.js ${{ matrix.browser }} /tmp/look
