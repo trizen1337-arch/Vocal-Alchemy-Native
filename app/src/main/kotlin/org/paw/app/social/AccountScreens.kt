@@ -149,7 +149,17 @@ fun AccountScreen(session: SocialSession) {
         else -> null
     }
     val matches = way == Way.In || confirmation == password
-    val ready = matches && handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank(); else -> false }
+    // Said beside the button for as long as it is grey. Somebody on a phone doesn't see the boxes further up.
+    val missing = listOfNotNull(
+        if (h.isEmpty()) (if (way == Way.In) "your handle or email" else "a handle") else if (h.length < 3 || handleError != null) (if (way == Way.Join) "a handle with 3 to 20 letters, numbers or underscores" else "your whole handle") else null,
+        "the code".takeIf { way == Way.Back && code.isBlank() },
+        if (password.isEmpty()) (if (way == Way.In) "your password" else "a password") else "a password with at least ${PasswordKey.SHORTEST} characters".takeIf { password.length < PasswordKey.SHORTEST },
+        (if (confirmation.isEmpty()) "the password a second time, under Confirm password" else "the same password in both boxes").takeIf { !matches && password.length >= PasswordKey.SHORTEST },
+        "the six digits from your authenticator app".takeIf { way == Way.In && needCode && code.length < 6 },
+        "your whole date of birth".takeIf { way == Way.Join && dateOfBirth.isBlank() },
+        "the tick at I'm 18 or older".takeIf { play && !old && way != Way.Join },
+    )
+    val ready = missing.isEmpty() && way != Way.Pick && way != Way.Mail
     val submit = {
         if (ready && !busy) {
             busy = true
@@ -231,6 +241,8 @@ fun AccountScreen(session: SocialSession) {
                 }
             }
             SignupError(wrong.takeIf { wrongField == null })
+            if (!ready && !busy && (way != Way.In || handle.isNotEmpty() || password.isNotEmpty()))
+                Text("Still missing: ${missing.joinToString(", ")}.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (!(way == Way.Join && via == "google")) Push(if (busy) "One moment" else when (way) { Way.In -> "Sign in"; Way.Back -> "Set the password and sign in"; else -> "Join" }, submit, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
             if (way != Way.Back && via != "mail" && (!play || old || way == Way.Join)) {
                 google(if (way != Way.Join) null else ({
