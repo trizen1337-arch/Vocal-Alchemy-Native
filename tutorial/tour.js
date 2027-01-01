@@ -187,7 +187,6 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
   },
   async walk() {
     lesson('x', 'spots', '');
-    await page.goto(town.url + '/'); await ready(); await peek('w-out', 800);
     await home(); await nav.studio.click(); await ready(); await peek('w-in', 2500);
     await tap(206, 480, 4500); await peek('w-third'); await tap(20, 28, 2500); await peek('w-list');
     await page.goto(town.url + '/beats'); await wait(2000); await vis(page.locator('.beatrow a')).click(); await wait(1500); await btn('Record on it').click(); await inStudio();
