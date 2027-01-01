@@ -21,6 +21,7 @@ import org.paw.app.model.Track
 import org.paw.app.model.readWish
 import org.paw.app.model.roleNamed
 import org.paw.app.model.shownEffects
+import org.paw.app.model.tune
 
 // What Barvis does inside a song: the same calls the buttons make, so the
 // same one step of Undo, and the same refusals. Nothing here deletes.
