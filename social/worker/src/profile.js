@@ -14,7 +14,7 @@ import { waiting } from './team.js';
 import { stopRenewing } from './pay.js';
 import { RULES } from './rules.js';
 import { signupsOpen } from './moderation.js';
-import { imagePath, trackView, person, personCols } from './views.js';
+import { imagePath, trackView, person, personCols, show, staffOf, worn } from './views.js';
 import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { drop, userBytes, storageLimit } from './storage.js';
@@ -105,6 +105,12 @@ export async function profileOf(env, id, viewerId) {
     crew: c ? { name: c.name, slug: c.slug, picture: imagePath(c.picture), hiring: !!c.hiring, role: c.role } : null,
     premium: u.premium_until > t,
   };
+  if (!u.minor || own) {
+    const tags = worn(u.worn), staff = staffOf(u.role, u.owner);
+    if (tags.length) Object.assign(out, { title: tags[0], tags });
+    if (staff) out.staff = staff;
+  }
+  if (own && show.titles) out.titlesOn = true;
   if (u.pinned_track) out.pinned = await trackView(env, u.pinned_track, viewerId);
   if (out.pinned && out.pinned.status !== 'live') out.pinned = null;
   if (own) {
@@ -279,7 +285,7 @@ export async function erase(env, user) {
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
       'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?', 'DELETE FROM team_reviews WHERE user_id = ?',
-      'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM user_titles WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     q('DELETE FROM editorial_collaborators WHERE user_id = ?1 OR track_id IN (SELECT id FROM tracks WHERE user_id = ?1)', id),
     ...forgetTags(env, tagged),
@@ -290,7 +296,7 @@ export async function erase(env, user) {
     ...rooms.flatMap((r) => (r.heir
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
-    q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
+    q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, worn = '', pinned_track = NULL,
          password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, verified_email = NULL, email_password_hash = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     forget(env, 'hot'),
   ]);

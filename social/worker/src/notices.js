@@ -4,7 +4,7 @@
 import { json, privateJson, now, newId } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
-import { person, personCols, imagePath } from './views.js';
+import { person, personCols, imagePath, show } from './views.js';
 import { housekeeping } from './settle.js';
 import { hiddenFromSql } from './graph.js';
 
@@ -52,7 +52,7 @@ const UNREAD_ROOM = `FROM room_members m JOIN rooms r ON r.id = m.room_id AND r.
   ${hiddenFromSql('r.last_by').replaceAll('?', '?1')} AND ${CREW_ACCESS('?1')}`;
 
 /** An app from before Barvis would call him "someone", and he is nobody's stand-in. So he is left out unless the app says it knows him. */
-const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`) + (url.searchParams.get('cypher') === '1' ? '' : ` AND n.kind NOT LIKE 'cypher%'`) + (url.searchParams.get('shared') === '1' ? '' : ` AND n.kind NOT LIKE 'shared%'`) + (url.searchParams.get('feedback') === '1' ? '' : ` AND n.kind NOT LIKE 'teamreview%' AND n.kind NOT IN ('gifted', 'gifted_quiet', 'gift_sent', 'sentup')`);
+const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`) + (url.searchParams.get('cypher') === '1' ? '' : ` AND n.kind NOT LIKE 'cypher%'`) + (url.searchParams.get('shared') === '1' ? '' : ` AND n.kind NOT LIKE 'shared%'`) + (url.searchParams.get('feedback') === '1' ? '' : ` AND n.kind NOT LIKE 'teamreview%' AND n.kind NOT IN ('gifted', 'gifted_quiet', 'gift_sent', 'sentup')`) + (url.searchParams.get('titles') === '1' ? '' : ` AND n.kind != 'title'`);
 
 function view(r, seenAt, t) {
   return {
@@ -118,11 +118,13 @@ export async function pulse(request, env, url) {
         ${UNREAD_ROOM} ORDER BY r.last_at DESC LIMIT 5`).bind(user.id),
     );
   }
+  stmts.push(env.DB.prepare(`SELECT COUNT(*) fresh FROM user_titles WHERE user_id = ? AND seen_at IS NULL`).bind(show.titles ? user.id : ''));
   const r = await env.DB.batch(stmts);
   const out = {
     activity: r[0].results[0].n,
     chats: r[1].results[0].n + r[2].results[0].n,
     credits: user.credits,
+    ...(r.at(-1).results[0]?.fresh && { titles: r.at(-1).results[0].fresh }),
   };
   if (detail) {
     out.items = r[3].results.map((x) => view(x, user.notices_seen_at, t));

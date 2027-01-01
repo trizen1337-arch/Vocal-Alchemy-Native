@@ -5,10 +5,18 @@ import { publicOrigin } from './publicLinks.js';
 import { marks, now, weekOf, DAY } from './util.js';
 import { RULES } from './rules.js';
 import { kindsOf } from './kinds.js';
+import { looks } from './titles.js';
+
+/** Whether titles show (TITLES in wrangler.toml). One Worker has one answer, and person() is called where no env is at hand. */
+export const show = { titles: false };
+/** What somebody wears, as the apps draw it; the first one goes on their picture. */
+export const worn = (text) => (show.titles && text ? text.split(',').map((k) => { const [id, year] = k.split(':'); return looks(id, year ? Number(year) : null); }).filter(Boolean).map(({ what, ...t }) => t) : []);
+/** Who runs Deivox and who keeps it clean. It is no achievement, and stands apart from those. */
+export const staffOf = (role, owner) => (!show.titles ? null : owner || role === 'admin' ? 'admin' : role === 'mod' ? 'mod' : null);
 
 /** The columns a person needs, under [p]_ names, from a users table called [u]. */
 export const personCols = (u, p) =>
-  `${u}.id ${p}_id, ${u}.handle ${p}_handle, ${u}.display_name ${p}_name, ${u}.avatar ${p}_avatar, ${u}.verified ${p}_verified, ${u}.created_at ${p}_joined, ${u}.premium_until ${p}_member`;
+  `${u}.id ${p}_id, ${u}.handle ${p}_handle, ${u}.display_name ${p}_name, ${u}.avatar ${p}_avatar, ${u}.verified ${p}_verified, ${u}.created_at ${p}_joined, ${u}.premium_until ${p}_member, ${u}.worn ${p}_worn, ${u}.role ${p}_role, ${u}.owner ${p}_owner`;
 
 export const imagePath = (id) => (id ? `/i/${id}` : null);
 export const privateImagePath = (id) => (id ? `/v1/pictures/${id}` : null);
@@ -16,6 +24,7 @@ export const privateImagePath = (id) => (id ? `/v1/pictures/${id}` : null);
 /** A person from a row read with [personCols]. */
 export function person(r, p, t = 0) {
   if (!r || !r[`${p}_handle`]) return null;
+  const [title] = worn(r[`${p}_worn`]), staff = staffOf(r[`${p}_role`], r[`${p}_owner`]);
   return {
     id: r[`${p}_id`],
     handle: r[`${p}_handle`],
@@ -24,6 +33,8 @@ export function person(r, p, t = 0) {
     verified: !!r[`${p}_verified`],
     rookie: t > 0 && t - r[`${p}_joined`] < RULES.rookieDays * DAY,
     member: (r[`${p}_member`] ?? 0) > (t || Date.now()),
+    ...(title && { title }),
+    ...(staff && { staff }),
   };
 }
 

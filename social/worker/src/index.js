@@ -59,6 +59,8 @@ import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
 import * as editorialPicks from './editorialPicks.js';
 import * as gifts from './gifts.js';
+import * as titling from './titling.js';
+import { show } from './views.js';
 import * as radio from './radio.js';
 import * as listening from './music/listening.js';
 import * as barvis from './barvis.js';
@@ -553,6 +555,13 @@ const ROUTES = [
   ['POST', '/v1/admin/spotlight', (r, env) => editorialPicks.spotlight(r, env)],
   ['POST', '/v1/admin/feature', (r, env) => editorialPicks.feature(r, env)],
   ['POST', '/v1/admin/verify', (r, env) => team.verify(r, env)],
+  ['GET', '/v1/me/titles', (r, env) => titling.mine(r, env)],
+  ['PUT', '/v1/me/titles', (r, env) => titling.wear(r, env)],
+  ['GET', '/v1/me/titles/new', (r, env) => titling.fresh(r, env)],
+  ['POST', '/v1/me/titles/seen', (r, env) => titling.seen(r, env)],
+  ['GET', '/v1/admin/titles', (r, env) => titling.giveable(r, env)],
+  ['POST', '/v1/admin/titles', (r, env) => titling.award(r, env)],
+  ['DELETE', '/v1/admin/titles', (r, env) => titling.takeBack(r, env)],
   ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],
   ['POST', '/v1/admin/calibration', (r, env) => judge.setCalibration(r, env)],
   ['POST', '/v1/admin/beatday', (r, env) => beats.setBeatDay(r, env)],
@@ -573,6 +582,7 @@ export async function handle(request, env) {
   const url = new URL(request.url);
   // Some clients can't say PATCH; they POST and say it in a header.
   const method = request.method === 'POST' && request.headers.get('x-http-method-override') === 'PATCH' ? 'PATCH' : request.method;
+  show.titles = titling.titlesOn(env);
   let pathMatched = false;
   for (const route of ROUTES) {
     const m = route.re.exec(url.pathname);

@@ -20,6 +20,7 @@ BARVIS_AMBASSADOR = "1"
 BARVIS_WELCOME = "1"
 BARVIS_FIRST_COMMENT = "1"
 BARVIS_POSTS = "1"
+TITLES = "1"                 # earned and worn titles; off on the live server
 # Not set, so off: AGE_SIGNAL, YOUNG_ACCOUNTS, YOUNG_PLACES, KIDS_SHELF, FEED_NEEDS_AGE, FAMILY_PAGES, SAFETY_DESK,
 # BARVIS_LEADS, BARVIS_IDEAS, PUBLIC_ANDROID_APP_HANDOFF, and the three Google settings, which are not to be added.
 

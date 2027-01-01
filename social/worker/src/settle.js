@@ -22,6 +22,7 @@ import { catchUp } from './music/profile.js';
 import { tellMix } from './music/listening.js';
 import { sweepHolds } from './safety.js';
 import { sweepQuiet } from './quiet.js';
+import { countTitles } from './titling.js';
 
 export async function housekeeping(env) {
   await cached(env, 'settled', RULES.settleEveryMs, async () => {
@@ -40,6 +41,7 @@ export async function housekeeping(env) {
     await catchUp(env);
     await tellMix(env);
     await sweepQuiet(env);
+    await countTitles(env);
     await env.DB.batch([
       sweepYoung(env),
       sweepCodes(env),
