@@ -45,6 +45,23 @@ const server = createServer(async (req, res) => {
   // What ages.js and young.js do, on: POST /demo/ages. {"plain": true} keeps feeds plain as well. GET /demo/mail is what would have gone to a parent last.
   if (req.url === '/demo/mail') return res.end(JSON.stringify(mailed.at(-1) ?? null));
   if (req.url === '/demo/ages') { Object.assign(t.w.env, { MAIL: { send: async (m) => { mailed.push(m); } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: t.w.env.SITE_URL || 'http://localhost:8788', AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true', FEED_NEEDS_AGE: body.includes('plain') ? 'true' : '' }); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); return res.end('{}'); }
+  // Somebody of 14 whose parent said yes to everything, with a song of a friend and a question in the chat. It answers with the token: POST /demo/young
+  if (req.url === '/demo/young') {
+    const { keyOf } = await import('../test/harness.js'), { oggOpus } = await import('../test/fakes.js'), w = t.w, must = async (x) => { const r = await x; if (r.status >= 300) throw new Error(JSON.stringify(r.body)); return r.body; }, boss = t.people.sots;
+    Object.assign(w.env, { MAIL: { send: async (m) => { mailed.push(m); } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: 'http://localhost', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any' });
+    w.env.DB.db.prepare(`UPDATE rooms SET official = 1 WHERE id = (SELECT id FROM rooms WHERE kind = 'public' AND status = 'live' ORDER BY created_at LIMIT 1)`).run(); w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); w.lockOwner();
+    const { code } = await must(w.post('/v1/invites', boss, { uses: 2 })), born = new Date(); born.setUTCFullYear(born.getUTCFullYear() - 14); born.setUTCDate(1);
+    const join = async (handle, displayName) => {
+      const { token } = await must(w.post('/v1/signup', null, { handle, displayName, key: keyOf('test-pass-123'), inviteCode: code, dateOfBirth: born.toISOString().slice(0, 10) })), who = { token };
+      await must(w.post('/v1/me/young/parent', who, { email: `${handle}@home.test` }));
+      await must(w.post('/v1/parent/say', null, { key: /#k=([\w-]+)/.exec(mailed.at(-1).text)[1], agreed: true, words: '2', mayPost: true, mayChat: true }));
+      await must(w.post('/v1/me/rules', who, { version: (await w.get('/v1/community-rules')).body.version, accepted: true }));
+      return who;
+    };
+    const friend = await join('junebug', 'June Bug'), { audioUpload } = await must(w.post('/v1/young/songs', friend, { title: 'Paper Planes at Noon', durationMs: 154_000, agreed: true }));
+    await must(w.call('PUT', audioUpload, { token: friend.token, bytes: oggOpus(2500), headers: { 'content-type': 'audio/ogg' } }));
+    return res.end(JSON.stringify(await join('kidcomet', 'Kid Comet')));
+  }
   // Joining as it is live: open to everybody, and by email where "mail" is true, with the day's mail used up where "full" is. POST /demo/join {"mail": true}; it answers with the last mail.
   if (req.url === '/demo/join') { t.w.lockOwner(); Object.assign(t.w.env, { OPEN_SIGNUPS: 'true', ...(body?.includes('mail') && { MAIL: { send: async (m) => { t.mail = m; } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: 'http://localhost', CODE_MAILS_A_DAY: body.includes('full') ? '0' : undefined }) }); return res.end(JSON.stringify(t.mail ?? {})); }
   // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.

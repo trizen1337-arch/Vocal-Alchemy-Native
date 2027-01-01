@@ -17,7 +17,15 @@ When it goes on, change `assertFalse("off until…")` in `SocialLessonSnapshots.
 - In a song: the three dots, Lessons (not while recording or exporting).
 - The studio's settings, and Settings, Help.
 
-Nobody under 18 sees them (none is let in now): lessons 4 to 6 are about posting, people and judging.
+## For 13 to 17 (`lessons/young.json`)
+
+Asked for by the owner on January 1, 2027: "We will also need the kids totorial to cover the differing aspects they would need. Re use what still works", and "its super important they are able to and know how to report and be safe".
+
+Somebody under 18 gets these instead of the twenty. Eight are their own: staying safe, reporting a message and hiding somebody, reporting a song (these three come first), their page, a first song, posting, finding songs and the chat. Fourteen are the others': `"same": "3"` shows lesson 3 as it is, with other words where `about` or `more` say so. So new pictures for the studio reach them by themselves. Lessons 1, 2, 4, 5 and 6 (joining, Deivox's beats, judging, following) aren't theirs.
+
+It has its own `"on"`, which is true: nobody sees it before teens are let in. The ways there: "How it works" on their Feed, Account on their page, the studio, and "Show me how to report" behind the shield and before the first look at the chat.
+
+Their pictures are in `lessons/young/`. `web/test/young-tour.js` walks the demo town and draws them: push with `[pictures]` in the message, read the `PIC` and `MARKS` lines of the job `pictures` in youth-checks.yml, and give them to `step_card(..., bare=True)` in `tutorial/cards/cards.py` (branch `claude/tutorial-pictures`), 720 wide as WebP.
 
 ## What is where
 
