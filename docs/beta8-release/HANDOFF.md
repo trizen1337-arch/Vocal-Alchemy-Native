@@ -30,6 +30,14 @@ All off. `docs/age-access/TURN-ON.md` says what turning it on takes; `YOUNG_ACCO
 - The Google Play copy asks the server before its question about 18. That start is now one function, `throughTheDoor` in PlayAge.kt, and PlayAgeTest plays it without a line, with a server that answers late, with one in trouble (500 and 503) and behind a hotel's sign-in page. It asks as before in all of them, after at most 2.5 seconds.
 - Found and fixed: a page that isn't the server's, answered with 200, counted as "nobody younger may join" and would have shut the door on somebody it was open for.
 
+## Blind battles: clearer words (server only)
+An app from before Beta 6 shows whoever was called out blind a play button, and then only said that nobody hears the verse yet. Now the server tells that one person, while the call can be answered: "This battle is blind. Send your answer and both verses open together. Any beat works" (`requireOpen` in tracks.js, still the code `sealed`). Everybody else reads the old words. Checked: `answerBattle` takes a verse on any beat.
+For the update after Beta 8, not built: sharing the beat in a blind call-out.
+
+## Small gaps at deivox.win, found while joining
+- Somebody who buys on the old address comes back to deivox.win and has to sign in there to see it. What they bought arrives all the same, through Stripe's webhook.
+- The Windows app opens only links to the old address. A deivox.win link in News does nothing when it's clicked there, so a notice for everybody is safest without one, or with the old address.
+
 ## Google's settings on the live server
 `enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.win/v1/google/callback`, exactly as it stands in the Google client.
 Adding a secret makes a new version of the Worker, so read the live version again before the deploy, take its bindings as they are and keep `keep_bindings: ["secret_text"]`. Versions from before the secrets don't have them: going back to one turns Google off, nothing else.

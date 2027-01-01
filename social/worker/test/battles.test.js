@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './harness.js';
+import { oggOpus } from './fakes.js';
 
 const HOUR = 3600_000;
 const verse = (w, u, title, more = {}) => w.track(u, title, 60_000, { battle: true, ...more });
@@ -192,6 +193,25 @@ test('a blind call: nobody hears the verse before it is answered, then both open
   // Out in the open in a later one, it is open.
   assert.equal((await w.post('/v1/battles', a, { trackId: passed.t })).status, 201);
   assert.equal((await w.get(`/v1/media/${passed.t}/audio`, fan)).status, 200);
+});
+
+test('a blind call tells whoever was called out what to do, for as long as they can, and takes an answer on any beat', async () => {
+  const w = world(), a = await w.user('alpha'), b = await w.user('bravo'), fan = await w.user('fan');
+  const call = async (title) => { const t = await verse(w, a, title); return { t, id: (await w.post('/v1/battles', a, { trackId: t, to: 'bravo', blind: true })).body.battle.id }; };
+  const told = async (x, u) => { const r = await w.get(`/v1/media/${x.t}/audio`, u); assert.deepEqual([r.status, r.body.error], [403, 'sealed']); return r.body.message; };
+  const first = await call('first'), todo = /^This battle is blind\. Send your answer and both verses open together\. Any beat works/, shut = /^Nobody hears this one until/;
+  assert.match(await told(first, b), todo);
+  assert.match(await told(first, fan), shut);
+  // The call is on one beat and the answer on another.
+  const beat = async (u, title) => { const id = (await w.post('/v1/beats', u, { title, durationMs: 90_000, rightsOk: true })).body.id; assert.equal((await w.call('PUT', `/v1/beats/${id}/audio`, { token: u.token, bytes: oggOpus(3000), headers: { 'content-type': 'audio/ogg' } })).status, 200); assert.equal((await w.post(`/v1/beats/${id}/publish`, u, {})).status, 200); return id; };
+  w.sql(`UPDATE battles SET beat_id = '${await beat(a, 'theirs')}' WHERE id = '${first.id}'`);
+  const answer = await verse(w, b, 'on my own beat', { beatId: await beat(b, 'mine') });
+  assert.equal((await w.post(`/v1/battles/${first.id}/answer`, b, { trackId: answer })).status, 200);
+  assert.equal((await w.get(`/v1/media/${first.t}/audio`, b)).status, 200);
+
+  const second = await call('second');
+  await w.post(`/v1/battles/${second.id}/decline`, b);
+  assert.match(await told(second, b), shut, 'passed on, there is nothing left to answer');
 });
 
 test('a blind call: what was reported the team hears, a song that is out can’t be blind, and an older app sends it open', async () => {

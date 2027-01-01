@@ -434,7 +434,10 @@ export async function visibleTrack(env, id, viewer) {
 async function requireOpen(env, id, viewer) {
   const r = await env.DB.prepare(`SELECT ${sealedSql('t')} sealed, EXISTS (SELECT 1 FROM reports r WHERE (r.target_type = 'track' AND r.target_id = t.id)
     OR (r.target_type = 'battle' AND r.target_id IN (SELECT w.id FROM battles w WHERE w.by_track = t.id))) told FROM tracks t WHERE t.id = ?`).bind(id).first();
-  if (r.sealed && !(r.told && rank(viewer) > 0)) fail(403, 'sealed', 'Nobody hears this one until somebody has answered it');
+  if (!r.sealed || (r.told && rank(viewer) > 0)) return;
+  // An app from before blind calls shows whoever was called out a play button, and these words when it is tapped.
+  const mine = await env.DB.prepare(`SELECT 1 FROM battles WHERE by_track = ? AND to_id = ? AND direct = 1 AND blind = 1 AND status = 'open' AND answer_by > ?`).bind(id, viewer.id, now(env)).first();
+  fail(403, 'sealed', mine ? 'This battle is blind. Send your answer and both verses open together. Any beat works' : 'Nobody hears this one until somebody has answered it');
 }
 
 /** GET /v1/tracks/:id: the song with its words, the comment on top and the battle it is in. */
