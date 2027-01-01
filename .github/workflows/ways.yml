@@ -1,0 +1,31 @@
+# A scratch check: does the iPhone engine's "Load failed" in test/ways-in-browser.js come with the lessons panel or from before it?
+name: Ways in, again and again
+on:
+  push:
+    branches: ['claude/tutorial-pictures']
+    paths: ['.github/workflows/ways.yml']
+permissions:
+  contents: read
+jobs:
+  again:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [2b04ec193bc8ff0ef95b1a1b777a36255a6fe054, 7877d84a7df1a41085b816be0695868e4bc54267]
+        n: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}', path: site, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: mine, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - working-directory: site/web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps webkit
+      - working-directory: site/web
+        shell: bash
+        run: |
+          python3 ../../mine/tutorial/ways_patch.py
+          mkdir -p /tmp/look; for i in 1 2 3 4 5 6; do node --no-warnings test/ways-in-browser.js webkit /tmp/look > /tmp/o 2>&1 && echo "ROUND $i fine" || { echo "ROUND $i failed"; grep -E "Error" /tmp/o | head -3; }; grep -E "^WRONG|build.json|assets.json" /tmp/o | sort | uniq -c | head -12 || true; done
