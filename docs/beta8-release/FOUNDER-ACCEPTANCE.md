@@ -4,7 +4,7 @@ For the build in [FOUNDER-BUILD-HANDOFF.md](FOUNDER-BUILD-HANDOFF.md), which has
 
 **Every test here is UNTESTED on a real device until you have done it.** A machine has checked some of it, and each test says what. That is never a pass for a phone, a microphone or an ear.
 
-**Flags.** Unless a test says otherwise: lessons on, the four BARVIS community switches on, everything else off, as the handoff lists. Tests that need an account need the test server, which is up only once you said yes to it. All of parts 1 to 6, 9, 10 and 12, bar the few that name an account, work without it.
+**Flags.** Unless a test says otherwise: lessons on, the four BARVIS community switches on, everything else off, as the handoff lists. Titles are on as well. Tests that need an account need the test server (the handoff says how to get in). All of parts 1 to 6, 9, 10 and 14, bar the few that name an account, work without it. In part 11, use throwaway songs: it moves and erases them.
 
 **If you only have half an hour:** I-01, M-01, M-03, M-04, M-07, B-04, B-06, L-04, P-01, D-02.
 
@@ -794,8 +794,179 @@ More detail on single parts: [Barvis by voice](../barvis/DX-BV3-A06-DEVICE.md), 
 - **Checked by machine:** Public sharing checks
 - **On a real device:** UNTESTED
 
+### S-11 · Search, favorites and a copy
 
-## 12 · A long evening, and every kind of screen
+- **On:** Android, website, Windows
+- **Needs:** Throwaway songs only
+- **Where:** Studio → Studio Library → a song's three dots
+- **Do:** 1. Record a take and save. 2. Favorite it, rename it, restart, and find it by both orders and by search. 3. Duplicate it and change the copy. 4. Open the first one.
+- **Pass:** Each keeps its own sound, lyrics and changes.
+- **Fail:** A change in one shows in the other, or a take is missing.
+- **Checked by machine:** Storage tests: copy, missing take, name clash
+- **On a real device:** UNTESTED
+
+### S-12 · Recently deleted
+
+- **On:** Android, website, Windows
+- **Needs:** Throwaway songs only
+- **Where:** A song's three dots → Delete… → Move to Recently deleted
+- **Do:** 1. Delete the copy and restart. 2. Make a new song with the same name and try Restore. 3. Rename the new one, restore, and play. 4. Erase a throwaway song for good.
+- **Pass:** Restore refuses to overwrite. What comes back plays and is still a favorite. Erase asks first.
+- **Fail:** A song is overwritten, lost or silent.
+- **Checked by machine:** Storage tests: remove, restore, erase
+- **On a real device:** UNTESTED
+
+### S-13 · Invite people to a song you have
+
+- **On:** Two devices
+- **Needs:** Two test accounts, throwaway songs
+- **Where:** A song's three dots → Invite collaborators
+- **Do:** 1. Cancel once: no invite may arrive. 2. Send it, accept on the other device, change, save. 3. Look at Mine as host and as guest, switch accounts, go offline and back.
+- **Pass:** The other gets a copy, and yours stays private. A new version is announced.
+- **Fail:** An invite goes out without you sending it, or an old account's songs stay.
+- **Checked by machine:** Library tests
+- **On a real device:** UNTESTED
+
+### S-14 · A turn that was left
+
+- **On:** Two devices
+- **Needs:** Two test accounts, throwaway songs
+- **Where:** Studio Library → Collabs
+- **Do:** 1. Turn the internet off on the one who edits. 2. Wait until the list renews. 3. Try to edit on the other.
+- **Pass:** It says "Editing turn reserved" and no longer that somebody is in the studio. The other can't edit yet.
+- **Fail:** Both can edit, or somebody who left looks present.
+- **Checked by machine:** Library tests
+- **On a real device:** UNTESTED
+
+### S-15 · Nothing old is broken
+
+- **On:** Android, website, Windows
+- **Needs:** Throwaway songs only
+- **Where:** Studio
+- **Do:** New song, a beat, a project file out and in, and the songs of an app that was closed while recording.
+- **Pass:** All as before.
+- **Fail:** A way in or out is gone.
+- **Checked by machine:** The long Android checks
+- **On a real device:** UNTESTED
+
+
+## 12 · The new look: Deivox Pulse
+
+### U-01 · The song card
+
+- **On:** Android, website
+- **Needs:** Any test account
+- **Where:** Feed → Hot
+- **Do:** 1. Scroll ten songs. 2. Play one and watch the ring. 3. Pause. 4. Drag the thin line.
+- **Pass:** The ring is the song's own wave, fills clockwise while it plays and rests when paused. Only the playing one moves.
+- **Fail:** A ring that moves on a paused song, or scrolling that stutters.
+- **Checked by machine:** Ring and timing tests, pictures in both browsers and on Android
+- **On a real device:** UNTESTED
+
+### U-02 · Hold to react
+
+- **On:** Android, iPhone, website
+- **Needs:** Any test account
+- **Where:** Feed → hold the like
+- **Do:** 1. Tap the like. 2. Hold it and pick one. 3. Use the smile button beside it instead.
+- **Pass:** A tap only likes. Holding shows six reactions, all on the screen. The button does the same.
+- **Fail:** A hold also likes, or the picker is cut off.
+- **Checked by machine:** Browser walk and Compose test
+- **On a real device:** UNTESTED
+
+### U-03 · What the finger feels
+
+- **On:** Android
+- **Needs:** Any test account
+- **Where:** As U-02
+- **Do:** 1. Try each reaction. 2. Turn touch vibration off in Android. 3. Go back to a song and record.
+- **Pass:** Short and different for each. Nothing with the setting off. Nothing while the microphone records.
+- **Fail:** A buzz in a take, or with the setting off.
+- **Checked by machine:** The app asks the same guard as the studio. The feel itself: none
+- **On a real device:** UNTESTED
+
+### U-04 · Calm screens
+
+- **On:** Android, website
+- **Needs:** Any test account
+- **Where:** Android Settings → Accessibility → Remove animations
+- **Do:** Play a song and react.
+- **Pass:** No pulsing and no flying. Everything still works.
+- **Fail:** Things keep moving.
+- **Checked by machine:** Reduced-motion paths are in the code, not seen by a machine
+- **On a real device:** UNTESTED
+
+### U-05 · Tabs, Judge now, the bar below
+
+- **On:** Android, iPhone, website
+- **Needs:** Any test account
+- **Where:** Feed
+- **Do:** 1. Use each tab and Judge now with your thumb. 2. Largest letters.
+- **Pass:** Slimmer and still easy to hit. Nothing is cut off.
+- **Fail:** You miss a tab, or words are cut.
+- **Checked by machine:** Pictures on Android and both browsers
+- **On a real device:** UNTESTED
+
+
+## 13 · Titles
+
+### T-01 · Your titles
+
+- **On:** Android, website
+- **Needs:** Any test account
+- **Where:** Settings → Titles
+- **Do:** 1. Look at yours. 2. Wear three, in another order. 3. Wear none.
+- **Pass:** The first goes on your picture, and up to three stand on your page. None is a choice too.
+- **Fail:** A title you took off still shows.
+- **Checked by machine:** Server, browser and Compose tests
+- **On a real device:** UNTESTED
+
+### T-02 · A new one
+
+- **On:** Android, website
+- **Needs:** A new test account
+- **Where:** Join, then open Feed
+- **Do:** Wait a minute on Feed, close the card, and restart.
+- **Pass:** One card congratulates you, once. Founder is among them while the beta runs.
+- **Fail:** It comes back, or it opens over the studio or a take.
+- **Checked by machine:** Browser walk and Compose test
+- **On a real device:** UNTESTED
+
+### T-03 · The ribbon and the ring
+
+- **On:** Android, iPhone
+- **Needs:** Any test account
+- **Where:** Feed, a page, comments
+- **Do:** Compare the phone with the website: a large picture, a small one, somebody with an award of the year.
+- **Pass:** The letters are sharp and centered, and both look alike.
+- **Fail:** Letters off the ribbon, or cut off at the edge.
+- **Checked by machine:** Same numbers on both, and pictures
+- **On a real device:** UNTESTED
+
+### T-04 · Given by an admin
+
+- **On:** Android, website
+- **Needs:** The owner account
+- **Where:** A person's page → the shield → Give a title
+- **Do:** 1. Give Ambassador. 2. Give Lyricist of the Week. 3. Take one back.
+- **Pass:** They hear of it and can wear it. Taking it back removes it everywhere.
+- **Fail:** A mod can do it too, or it stays after taking it back.
+- **Checked by machine:** Server and browser tests
+- **On a real device:** UNTESTED
+
+### T-05 · Judges stay unnamed
+
+- **On:** Android, website
+- **Needs:** Three test accounts
+- **Where:** Judge a song, then open Titles on both sides
+- **Do:** Look for anything that says who judged, or when.
+- **Pass:** Titles for judging come with the daily count and show no progress. Nothing points to a person.
+- **Fail:** A count or a time gives a judge away.
+- **Checked by machine:** Server tests
+- **On a real device:** UNTESTED
+
+
+## 14 · A long evening, and every kind of screen
 
 ### X-01 · Two hours
 
@@ -864,7 +1035,7 @@ More detail on single parts: [Barvis by voice](../barvis/DX-BV3-A06-DEVICE.md), 
 - **On a real device:** UNTESTED
 
 
-## 13 · Only with made-up accounts, on the other test server
+## 15 · Only with made-up accounts, on the other test server
 
 ### Y-01 · Under 18 with a parent
 
