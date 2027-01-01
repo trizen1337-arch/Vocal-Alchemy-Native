@@ -1,0 +1,4 @@
+Vocal beatbox / Beatbox Keys\n
+Source: Alejandro Delgado (2019), Amateur Vocal Percussion Dataset, Version 3, https://doi.org/10.5281/zenodo.3250230. CC BY 4.0 International: https://creativecommons.org/licenses/by/4.0/ .
+Source mirror: https://github.com/arul28/BEATBOX/tree/ed1613afbb3437de96608b6365f78f8c2eebf533/AVP-LVT_Dataset/AVP_Dataset/Personal/Participant_10
+Used only labeled, class-only recordings from participant 10, not an improvisation or a complete song. Deivox cropped annotated one-shots, removed DC, applied fades, resampled and normalized, and mapped the adapted samples to a SoundFont. See docs/beatbox/manifest.json for exact clips and checksums. No voice synthesis, model training, or implication of endorsement. Preserve this attribution when redistributing the samples or adaptations.
