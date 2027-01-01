@@ -1,3 +1,4 @@
+import * as ambassador from './ambassador.js';
 // Follows and blocks, and the checks other stages build on.
 
 import { fail, json, now, dayOf } from './util.js';
@@ -51,6 +52,7 @@ export async function userByHandle(env, handle, { young = false } = {}) {
 
 export async function getProfile(request, env, handle) {
   const viewer = await requireUser(request, env);
+  if (ambassador.named(handle) && ambassador.enabled(env)) return ambassador.profile(env, viewer);
   const u = await userByHandle(env, handle, { young: true });
   if (u.id !== viewer.id) {
     // Someone who blocked you looks like no one.
@@ -84,6 +86,12 @@ export async function follow(request, env, handle, on) {
 /** A block cuts both follows and hides each from the other everywhere. */
 export async function block(request, env, handle, on) {
   const viewer = await requireUser(request, env);
+  if (ambassador.named(handle) && ambassador.enabled(env)) {
+    if (on) await ambassador.profile(env, viewer);
+    await (on ? env.DB.prepare('INSERT OR IGNORE INTO blocks(blocker_id,blocked_id,created_at) VALUES (?,?,?)').bind(viewer.id, ambassador.bot.id, now(env))
+      : env.DB.prepare('DELETE FROM blocks WHERE blocker_id=? AND blocked_id=?').bind(viewer.id, ambassador.bot.id)).run();
+    return json({ ok:true });
+  }
   const u = await userByHandle(env, handle, { young: true });
   if (u.id === viewer.id) fail(400, 'self');
   if (on) {

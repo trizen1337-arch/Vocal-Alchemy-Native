@@ -1,3 +1,4 @@
+import * as ambassador from './ambassador.js';
 import { artistPath, publicArtist, publicOrigin, publicSong, songPath } from './publicLinks.js';
 // A song's public page: only for songs whose artist turned the link on. It
 // has the cover, the name and a player, and nothing that needs an account.
@@ -24,8 +25,17 @@ export async function setShared(request, env, id, on) {
   const user = await requireUser(request, env);
   await body(request);
   const visible = on ? "AND status = 'live' AND battle_only = 0 AND is_calibration = 0 AND audio_key IS NOT NULL" : '';
-  const r = await env.DB.prepare(`UPDATE tracks SET shared = ? WHERE id = ? AND user_id = ? AND kind = 'song' ${visible}`).bind(on ? 1 : 0, id, user.id).run();
+  const write = (mark = '') => env.DB.prepare(`UPDATE tracks SET shared = ? ${mark}
+    WHERE id = ? AND user_id = ? AND kind = 'song' ${visible}`).bind(on ? 1 : 0, id, user.id).run();
+  // Resolve races in publication order even when delivery finishes out of order.
+  // A missing migration or failed marker must never block the artist's share.
+  const r = on && ambassador.enabled(env, 'FIRST_COMMENT')
+    ? await write(`, ambassador_first = CASE WHEN shared=0 AND NOT EXISTS
+        (SELECT 1 FROM tracks previous WHERE previous.user_id=tracks.user_id AND previous.ambassador_first=1)
+        THEN 1 ELSE ambassador_first END`).catch(() => write())
+    : await write();
   if (!r.meta.changes) fail(404, 'no_track');
+  if (on) await ambassador.deliver(env, user.id, id);
   return json({ track: await trackView(env, id, user.id) });
 }
 
@@ -141,6 +151,11 @@ async function artist(env, handle) {
 }
 
 export async function artistPage(env, handle) {
+  if (ambassador.enabled(env) && ambassador.named(handle) && await env.DB.prepare(
+    "SELECT 1 FROM ambassador_identity WHERE id='system_barvis' AND NOT EXISTS(SELECT 1 FROM users WHERE handle='BARVIS')").first()) {
+    return page('Official BARVIS on Deivox', { home: publicOrigin(env), head: '',
+      body: '<h1>@BARVIS</h1><p>Verified Deivox system account</p><p>Studio help, tutorials and official announcements. BARVIS never asks for passwords or payments.</p>' });
+  }
   const r = await artist(env, handle);
   if (!r) return missingArtist(env);
   const origin = publicOrigin(env), path = artistPath(r.handle), cover = r.avatar ? path + '/art' : '';

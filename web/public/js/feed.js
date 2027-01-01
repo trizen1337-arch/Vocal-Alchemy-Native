@@ -148,6 +148,9 @@ function CommentRow({ c, talk, artist, pinned }) {
   const likes = (c.likes || 0) + (liked ? 1 : 0) - (c.youLiked ? 1 : 0), yours = session.isMe(artist), me = session.signedIn;
   const again = talk.load.again;
   const menu = [];
+  if (c.author?.id === 'system_barvis') return html`<div class="comment">
+    <div class="grow"><${Name} person=${c.author}/><${Words} text=${c.body}/></div>
+    ${yours && html`<${TextAction} text="Remove" onClick=${() => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })}/>`}</div>`;
   if (yours && !c.parentId) menu.push([pinned ? 'Unpin' : 'Pin to the top', () => act(async () => { await api.set(`/v1/comments/${c.id}/pin`, !pinned); again(); session.say(pinned ? 'Unpinned' : 'Pinned'); })]);
   if (!session.isMe(c.author)) menu.push(['Report', () => report('comment', c.id)]);
   if (yours || session.isMe(c.author)) menu.push(['!Delete', () => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })]);

@@ -224,7 +224,7 @@ fun ChatPage(session: SocialSession, handle: String) {
                 "Work on a song together" to { session.open(Route.NewCollab(handle)) },
                 (if (muted) "Unmute" else "Mute") to { session.call { session.api.set("/v1/messages/${SocialApi.q(handle)}/mute", !muted); session.message = if (muted) "You'll hear about new messages" else "Muted"; s.turn++ } },
                 "!Block" to { session.ask("Block @$handle?", "You won't see or hear each other anywhere on Deivox. They aren't told.", "Block") { session.block(handle, true); session.back() } },
-            ))
+            ).filterIndexed { index, _ -> s.talk?.how != "ambassador" || index !in 1..2 })
         }
         Talking(session, s, handle, room = null, Modifier.weight(1f))
         val t = s.talk
@@ -236,6 +236,16 @@ fun ChatPage(session: SocialSession, handle: String) {
                     val answer = { yes: Boolean -> session.call { session.api.post("/v1/messages/${SocialApi.q(handle)}/answer", "yes" to yes); if (yes) s.turn++ else session.back() }; Unit }
                     Push("Not now", { answer(false) }, Modifier.weight(1f), look = Look.Quiet)
                     Push("Yes, write", { answer(true) }, Modifier.weight(1f))
+                }
+            }
+            t.how == "ambassador" && t.with?.id == "system_barvis" -> Column(Modifier.padding(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Push("Tutorial", { session.askBarvis(how = org.paw.app.barvis.HowTo.RecordSong) }, Modifier.weight(1f))
+                    Push("BARVIS commands", { session.askBarvis() }, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Push("Studio", { session.select(Tab.Studio) }, Modifier.weight(1f))
+                    Push("Discover", { session.select(Tab.Discover) }, Modifier.weight(1f))
                 }
             }
             t.canPost -> { if (t.how == "request") Text("You can send one message. They'll see it as a request.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.panel).padding(top = 8.dp)); Typing(session, s, "Message") }
@@ -300,7 +310,7 @@ private fun Talking(session: SocialSession, s: Said, handle: String?, room: Room
 private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, handle: String?, room: Room?) {
     val context = LocalContext.current
     val base = if (room != null) "/v1/rooms/${room.id}/messages/${l.id}" else "/v1/dm/${l.id}"
-    val enabled = if (room != null) s.talk?.canPost == true else !l.mine
+    val enabled = if (room != null) s.talk?.canPost == true else !l.mine && s.talk?.how != "ambassador"
     val groups = if (l.likes > 0) listOf(ChatEmoji("❤️", l.likes, l.youLiked)) + l.reactions else l.reactions
     val selected = groups.filter { it.mine }.map { it.emoji }
     val react: (String) -> Unit = { emoji ->

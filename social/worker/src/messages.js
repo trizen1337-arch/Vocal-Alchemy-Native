@@ -1,3 +1,4 @@
+import * as ambassador from './ambassador.js';
 import { react, grouped } from './chatReactions.js';
 // Direct messages, and the one list that puts them together with rooms.
 // People who follow each other or share a crew just write. Anyone else can
@@ -48,6 +49,8 @@ export async function chats(request, env, url) {
       last: { mine: !!r.last_mine, body: r.last_body },
     },
   }));
+  const dm = !requests && await ambassador.welcome(env,user);
+  if (dm) dms.push({ type:'dm', at: dm.at, dm });
   const rooms = requests ? [] : (await myRooms(env, user, hidden)).map((room) => ({ type: 'room', at: room.lastAt, room }));
   return privateJson({
     chats: [...dms, ...rooms].sort((a, b) => b.at - a.at),
@@ -62,8 +65,10 @@ export async function inbox(request, env) {
   const rows = (await env.DB.prepare(
     `SELECT d.*, u.handle, u.display_name FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0 AND u.deleted = 0 WHERE d.user_id = ? AND d.request < 2 ORDER BY d.last_at DESC LIMIT 50`,
   ).bind(user.id).all()).results;
+  const dm = await ambassador.welcome(env,user);
+  if (dm) rows.push({ handle: dm.handle, display_name: dm.displayName, last_at: dm.at, unread: dm.unread });
   return privateJson({
-    conversations: rows.filter((r) => !hidden.has(r.other_id)).map((r) => ({ handle: r.handle, displayName: r.display_name, lastAt: r.last_at, unread: r.unread })),
+    conversations: rows.sort((a,b) => b.last_at-a.last_at).filter((r) => !hidden.has(r.other_id)).map((r) => ({ handle: r.handle, displayName: r.display_name, lastAt: r.last_at, unread: r.unread })),
   });
 }
 
@@ -72,6 +77,7 @@ const PAGE = 60;
 /** GET /v1/messages/:handle : the newest, ?before=ms for older, or ?since=ms for what changed. */
 export async function thread(request, env, handle, url) {
   const user = await requireUser(request, env);
+  if (ambassador.named(handle) && ambassador.enabled(env)) return ambassador.thread(env,user,url);
   const other = await userByHandle(env, handle);
   if (await blockedEither(env, user.id, other.id)) fail(404, 'no_user');
   const since = Number(url.searchParams.get('since')) || 0;
@@ -166,6 +172,11 @@ export async function answerRequest(request, env, handle) {
 
 export async function muteThread(request, env, handle, on) {
   const user = await requireUser(request, env);
+  if (ambassador.named(handle) && ambassador.enabled(env)) {
+    if (!await ambassador.welcome(env,user)) fail(404,'no_user');
+    await env.DB.prepare("UPDATE ambassador_events SET muted=?,seen=1 WHERE member=? AND kind='welcome'").bind(+on,user.id).run();
+    return privateJson({ok:true});
+  }
   const other = await userByHandle(env, handle);
   await env.DB.prepare(`UPDATE dm_threads SET muted = ? WHERE user_id = ? AND other_id = ?`).bind(on ? 1 : 0, user.id, other.id).run();
   return json({ ok: true });

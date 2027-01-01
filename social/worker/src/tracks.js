@@ -1,8 +1,9 @@
+import * as ambassador from './ambassador.js';
 // Stage 1: songs, uploads, plays, likes, reactions and comments.
 // A song goes up as Ogg Opus at 128 kbps with a 30-second preview at 96 kbps.
 // The full-quality master never leaves the phone.
 
-import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget, flag } from './util.js';
+import { fail, json, privateJson, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget, flag } from './util.js';
 import { requireUser, rank } from './auth.js';
 import { held } from './safety.js';
 import { logged } from './team.js';
@@ -660,7 +661,9 @@ export async function commentList(env, viewer, id, ownerId) {
 export async function listComments(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
-  return json({ comments: await commentList(env, viewer, id, track.user_id), pinned: track.pinned_comment });
+  const comments = await commentList(env, viewer, id, track.user_id);
+  comments.push(...await ambassador.greeting(env,viewer,id));
+  return privateJson({ comments, pinned: track.pinned_comment });
 }
 
 /** Writes a comment on [target] (a song or a battle) and tells whoever should know. */
@@ -708,6 +711,13 @@ async function commentRow(env, cid) {
 
 export async function deleteComment(request, env, cid) {
   const viewer = await requireUser(request, env);
+  if (cid.startsWith('welcome_')) {
+    const id = cid.slice(8);
+    const track = await visibleTrack(env,id,viewer);
+    if (track.user_id !== viewer.id && rank(viewer)<2) fail(403,'not_yours');
+    await env.DB.prepare("UPDATE ambassador_events SET withdrawn=1 WHERE track=? AND kind='first'").bind(id).run();
+    return json({ok:true});
+  }
   const c = await commentRow(env, cid);
   // The writer, or the artist on their own track, can take a comment down.
   if (c.user_id !== viewer.id && c.owner !== viewer.id && rank(viewer) < 2) fail(403, 'not_yours');
@@ -753,6 +763,10 @@ export async function pinComment(request, env, cid, on) {
 /** GET /v1/users/:handle/tracks: what they posted, and what they are on. */
 export async function userTracks(request, env, handle) {
   const viewer = await requireUser(request, env);
+  if (ambassador.named(handle) && ambassador.enabled(env)) {
+    await ambassador.profile(env,viewer);
+    return privateJson({tracks:[]});
+  }
   const u = await env.DB.prepare(`SELECT id FROM users WHERE handle = ?`).bind(handle).first();
   if (!u) fail(404, 'no_user');
   const own = u.id === viewer.id;

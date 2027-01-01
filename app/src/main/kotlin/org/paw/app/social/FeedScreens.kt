@@ -333,6 +333,14 @@ private fun CommentRow(x: Comment, c: Comments, session: SocialSession, artist: 
     val likes = x.likes + (if (liked) 1 else 0) - (if (x.youLiked) 1 else 0)
     val yours = session.isMe(artist)
     val reload = { c.load.again() }
+    if (x.author?.id == "system_barvis") {
+        Column(Modifier.padding(16.dp)) {
+            Name(x.author)
+            Text(x.body, style = Type.small)
+            if (yours) TextAction("Remove", { session.call { session.api.delete("/v1/comments/${x.id}"); reload() } })
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
         if (x.author != null) Face(x.author, 38.dp) { session.open(Route.ProfilePage(x.author.handle)) }
         else Box(Modifier.size(38.dp).clip(CircleShape).background(Gold), contentAlignment = Alignment.Center) { Icon(Glyph.Gem, Colors.ink, 19.dp) }

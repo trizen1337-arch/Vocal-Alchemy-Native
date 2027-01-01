@@ -710,7 +710,7 @@ data class Notice(
 
 data class News(val id: String, val title: String, val body: String, val picture: String?, val target: String, val pinned: Boolean, val at: Long) {
     companion object {
-        fun from(o: JSONObject) = News(o.optString("id"), o.optString("title"), o.optString("body"), o.str("picture"), o.optString("target"), o.optBoolean("pinned"), o.optLong("at"))
+        fun from(o: JSONObject) = News(o.optString("id"), (if (o.optJSONObject("author")?.optString("id") == "system_barvis") "Official · @BARVIS — " else "") + o.optString("title"), o.optString("body"), o.str("picture"), o.optString("target"), o.optBoolean("pinned"), o.optLong("at"))
     }
 }
 
