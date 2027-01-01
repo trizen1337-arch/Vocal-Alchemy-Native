@@ -110,7 +110,14 @@ Only when the copy there is to let 13 to 17 in. Google's Families policy is abou
 
 ## Phone test
 
-About fifteen minutes, on the test server, once a sender is set up there. One phone, and a mailbox you can open. Use made-up names and delete the account at the end.
+**The short one, about five minutes**, in the phone's own browser on the test website, with an invite code made there (it is invite-only):
+
+1. Join with a made-up name and a birthday that makes you 14. Give a parent's address you can open.
+2. Open the mail. Note whether it was in spam. On its page switch on both, then say yes.
+3. Back on the first page tap **Look again**. There should be Songs, Chat, Studio and Me, and no comments, private messages or search.
+4. In the chat write "add me on snap", then "anyone need a hook?". Only the second should go through.
+
+The full one, in the app. About fifteen minutes, on the test server, once a sender is set up there. One phone, and a mailbox you can open. Use made-up names and delete the account at the end.
 
 1. Open the app. The Google Play copy shouldn't ask about 18.
 2. Tap **Create a username-based account** and join with a date of birth that makes you 14. It should ask for a parent's email address. Give one you can open.
