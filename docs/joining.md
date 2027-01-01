@@ -16,7 +16,7 @@ Under it "Already a member? Sign in" and "Recover your account", which is the re
 no email address of theirs and asks for a parent's. By email that happens before anything is sent. By Google the address has reached the server by then; it goes with the rest of that sign-in within ten
 minutes, and no account gets it. Where their group isn't open they hear the same as today.
 
-**One way to send:** these codes go through `MAIL`. The parent-mail and youth-chat changes (and their migration `0050_young_mail_and_chat.sql` on `claude/teens-and-join`) are separate and are not included here.
+**One way to send:** these codes go through `MAIL`. The teen screens of `claude/teens-and-join` are not in Beta 8; only their migration is, see below.
 
 **Migrations, settled on January 1, 2027.** Beta 8 brings both numbers, exactly as `claude/teens-and-join` has them and as the test server has run them: `0050_young_mail_and_chat.sql` and `0051_join_by_email.sql`.
 Live stood at 0049. Nothing in Beta 8 writes to what 0050 adds (two columns in the empty table `young_people`, one new table); it goes along so that every database has the same order and the teen update needs no renaming.
@@ -29,7 +29,11 @@ Left out: Google's "G" on the button. Google's rules want their own drawing of i
 - "Sign in" on the first screen is a button of its own.
 - While joining is open to everybody, the invite code is behind "I have an invite code". With an invitation link, or invite-only, it is there.
 - The button says what is still missing, and a birthday is typed (from `claude/teens-and-join` 656b4e0).
+- A stage name with a space or a dash typed as a handle is told which characters work and is offered the nearest one, like "Use sots_the_artist".
+- The screen with the recovery code has nothing else on it: "Optional Android beta" is only in Settings now.
 - One plain sentence for a wrong handle or password.
 - `web/test/ways-in-browser.js` walks every way at phone size in both engines.
+
+`youth-checks.yml` runs the joining checks on `claude/beta8-join`; the full run of everything waits for Barvis V3.
 
 **Before mail is switched on:** nothing limits all code mails together, only each address (5 a day) and each connection. And somebody who joined by email and then uses the recovery code signs in by handle until they switch email on again in Settings, which no screen tells them.
