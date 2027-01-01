@@ -20,7 +20,7 @@ const shot = async (n) => { await page.waitForTimeout(600); await page.screensho
 const step = async (n, work) => { try { console.log('LIVE', n, JSON.stringify(await work())); } catch (e) { failed.push(n); console.log('LIVE', n, 'FAILED', e.message.split('\n')[0]); } };
 page.setDefaultTimeout(40_000);
 await step('webgl', () => page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')));
-await step('front page', async () => { const r = await page.goto(live + '/'), h = r.headers(); await page.waitForURL('**/studio'); await page.getByRole('button', { name: 'Feed', exact: true }).click(); await page.getByText('Get heard by people').waitFor(); await shot('front'); return [r.status(), h['cross-origin-embedder-policy'], h['content-security-policy']?.length > 100, await page.evaluate(() => crossOriginIsolated)]; });
+await step('front page', async () => { const r = await page.goto(live + '/'), h = r.headers(); await page.waitForURL('**/studio'); await page.getByRole('button', { name: 'Feed', exact: true }).click(); await page.getByText('Join Deivox').waitFor(); await shot('front'); return [r.status(), h['cross-origin-embedder-policy'], h['content-security-policy']?.length > 100, await page.evaluate(() => crossOriginIsolated)]; });
 await step('rules', async () => { const r = await page.request.get(live + '/rules'); return [r.status(), (await r.text()).length]; });
 await step('server', async () => { const r = await page.request.get(live + '/v1/app'); return [r.status(), (await r.text()).slice(0, 160)]; });
 // The test app goes straight to the test server, not through the website.

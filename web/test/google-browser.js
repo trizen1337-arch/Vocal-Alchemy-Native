@@ -37,7 +37,8 @@ try {
     const over = (error, message) => ({ status: 409, json: { error, message } });
 
     await page.goto(town.url + '/account');
-    await button('I have an account').click();
+    await page.getByRole('heading', { name: 'Join Deivox' }).waitFor();
+    await button('Sign in').click();
     const begin = button('Continue with Google'), finish = button('Finish Google sign-in'), says = page.locator('.barvisways [role=status]');
 
     // Not back from Google yet: it waits, and nothing is lost.
@@ -66,9 +67,8 @@ try {
     // No account yet: joining goes on with the same flow.
     answers.push({ json: { signupRequired: true } });
     await finish.click();
-    await says.filter({ hasText: 'Choose Join' }).waitFor();
-    await button('Join instead').click();
-    await says.waitFor({ state: 'detached' }); // what was wrong was about signing in
+    await page.getByText(/One more step/).waitFor();
+    assert.equal(await button('Join').count(), 0, 'Google finishes it, not the button for a username');
     assert.ok(await finish.isDisabled(), 'joining still needs its own fields');
     await page.getByLabel('Handle', { exact: true }).fill(' @New_One ');
     await page.getByLabel('Password', { exact: true }).fill('a long password here');
@@ -113,8 +113,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
   page.setDefaultTimeout(12000);
   await page.goto(town.url + '/account');
-  await page.getByRole('button', { name: 'I have an account', exact: true }).click();
-  await page.getByText('I lost my password', { exact: true }).click();
+  await page.getByText('Recover your account', { exact: true }).click();
   await page.getByLabel('Handle', { exact: true }).fill('me@gmail.com');
   await page.getByText('Type your handle here, not your email').waitFor();
   // Without words from the server a refusal is said in the app's own.

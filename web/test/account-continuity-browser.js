@@ -38,7 +38,7 @@ try {
       json: { enabled: true, canLink: true, linked: true },
     }));
     await page.goto(town.url + '/account');
-    await page.getByRole('button', { name: 'I have an account', exact: true }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByLabel('Handle or email', { exact: true }).fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await Promise.all([

@@ -7,6 +7,7 @@ import { normalizeEmail } from './identityEmail.js';
 // isn't in the database. A stolen database is slow to guess from, and the
 // server's own share fits the free plan's few milliseconds per request.
 
+import { provenEmail, withUsername } from './emailJoin.js';
 import { classifyBirthday, isMinor, requireAdultRegistration, younger } from './age.js';
 import { groupsOpen, keepSignal, requireOpenPlace, signalFrom, signalOn } from './ages.js';
 import { RULES } from './rules.js';
@@ -300,11 +301,13 @@ export async function signup(request, env, google = null, input = null) {
   const group = younger(classifyBirthday(b.dateOfBirth, now(env)), said?.band ?? 'unknown');
   const young = isMinor(group);
   const opens = young && groupsOpen(env).includes(group);
-  // A parent's yes hangs on an account with a password of its own, and Deivox keeps no email address of anybody under 18.
-  if (opens && google) fail(403, 'young_password', 'Under 18, join with a handle and a password instead of Google');
-  if (opens) requireOpenPlace(request, env); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
+  const byMail = !google && b.email != null;
+  // Deivox keeps no email address of anybody under 18, and both of these would bring theirs. What Google sent is gone within ten minutes.
+  if (opens && (google || byMail)) withUsername();
+  if (opens) requireOpenPlace(request, env, group); else requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
+  const mail = byMail ? await provenEmail(env, b) : null, mailKey = mail && keyFrom(b.emailKey);
   // Apps from before this was asked don't say, and those are for making music.
   const hereFor = b.hereFor == null ? 'make' : hereForOf(b.hereFor);
 
@@ -322,7 +325,7 @@ export async function signup(request, env, google = null, input = null) {
       (!pasted && b.inviteCode.trim() && (!given || /[^a-z0-9\s-]/i.test(b.inviteCode))))) badInvite();
   let invite = null;
   if (first) {
-    if (google || young) fail(403, 'setup_needed');
+    if (google || mail || young) fail(403, 'setup_needed');
     // The first account owns the place, so it isn't for whoever knocks first.
     if (!env.OWNER_CODE || !same(given, cleanCode(env.OWNER_CODE))) fail(403, 'setup_needed', 'Deivox is not open yet');
   } else if (given || !(await signupsOpen(env))) {
@@ -348,18 +351,19 @@ export async function signup(request, env, google = null, input = null) {
   // state. Follow-up writes can only use the row created by this request.
   const make = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email, here_for)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'self_declared', ?, ?, ?, ?
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email, email_password_hash, here_for)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'self_declared', ?, ?, ?, ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
          AND (? = 1 OR ? IS NOT NULL OR ${openEnrollmentSql(env)})
          AND (? = '' OR EXISTS (SELECT 1 ${availableReferral('?', '?')}))
          AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, group, t, google?.subject ?? null, google?.verified_email ?? null, hereFor,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, group, t, google?.subject ?? null, google?.verified_email ?? mail?.email ?? null, mailKey ? await hashKey(env, mailKey) : null, hereFor,
       invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
       first ? 1 : 0, invite?.code ?? null, referral, referral, now(env), now(env),
       google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),
     google && env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)').bind(google.state, id),
+    mail && env.DB.prepare('DELETE FROM email_codes WHERE hash = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)').bind(mail.hash, id),
     invite && env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)`).bind(invite.code, id),
     referral && env.DB.prepare(`INSERT INTO referral_signups (id, recruit_id, referrer_id, created_at)
       SELECT ?1, ?2, c.user_id, ?3 FROM referral_codes c WHERE c.code = ?4 AND EXISTS (SELECT 1 FROM users WHERE id = ?2)`)
@@ -399,6 +403,7 @@ export async function signup(request, env, google = null, input = null) {
     if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked', 'That Google account already has a Deivox account. Choose “I have an account” to sign in with it.');
     if (google?.verified_email && await env.DB.prepare('SELECT 1 FROM users WHERE verified_email = ?').bind(google.verified_email).first())
       fail(409, 'existing_signin_required', 'Sign in to your existing account, then link Google in settings');
+    if (mail && await env.DB.prepare('SELECT 1 FROM users WHERE verified_email = ?').bind(mail.email).first()) fail(409, 'email_taken', 'That email already has a Deivox account. Sign in to it instead');
     throw e;
   }
   if (!created.meta.changes) {
