@@ -54,6 +54,8 @@ const lessons = [];
 let now = null;
 const lesson = (id, title, about) => { now = { id, title, about, steps: [] }; lessons.push(now); };
 const boxOf = async (t) => { if (Array.isArray(t)) return t; const b = await t.boundingBox({ timeout: 5000 }); if (!b) throw new Error('nothing to circle'); return [b.x, b.y, b.width, b.height].map(Math.round); };
+/** A box to write in, with its edge. */
+const wider = ([x, y, w, h]) => [x - 13, y - 2, w + 26, h + 4];
 /** One step: what it looks like before the tap, what to say about it and where to tap. Then it does just that: a finger in the middle of the circle. */
 const step = async (say, more, at, { act, before = 500, after = 900, tapOn = 0, look } = {}) => {
   await wait(before);
@@ -85,10 +87,10 @@ const PARTS = {
     await step('New here? Tap the first button.', 'Already have an account? Tap Sign in.', btn('Create a username-based account'), { after: 1500 });
     for (const [k, v] of [['Handle', 'kidcomet'], ['Artist name', 'Kid Comet'], ['Password', 'three words here'], ['Confirm password', 'three words here']]) await field(k).fill(v);
     await page.evaluate(() => document.activeElement.blur()); await field('Artist name').scrollIntoViewIfNeeded();
-    { const q = await boxOf(field('Handle')), z = await boxOf(field('Confirm password')); await step('Fill in these boxes.', 'The handle is your @name, with no spaces.', [q[0], q[1], q[2], z[1] + z[3] - q[1]], { act: async () => {} }); }
+    { const q = await boxOf(field('Handle')), z = await boxOf(field('Confirm password')); await step('Fill in these boxes.', 'The handle is your @name, with no spaces.', [q[0] - 14, q[1] - 32, q[2] + 28, z[1] + z[3] - q[1] + 36], { act: async () => {} }); }
     await field('Date of birth').pressSequentially('05141999'); await page.evaluate(() => document.activeElement.blur());
     await btn('Join').scrollIntoViewIfNeeded();
-    await step('Add your birthday, then tap Join.', 'Just type the numbers. Deivox is for 18 and up.', [field('Date of birth'), btn('Join')], { tapOn: 1, after: 2500 });
+    await step('Add your birthday, then tap Join.', 'Just type the numbers. Deivox is for 18 and up.', [wider(await boxOf(field('Date of birth'))), btn('Join')], { tapOn: 1, after: 2500 });
     await text('Write this down').waitFor();
     await step('Save this code somewhere safe.', 'It gets you back in if you forget your password.', [vis(page.locator('.codebox')), btn('I have it somewhere safe')], { tapOn: 1, after: 2500 });
     await text('Judge now').waitFor(); await wait(1500);
@@ -114,7 +116,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('A bit off key? Tap Tune.', null, S.tune, { after: 1500 });
     await step('Turn this on.', 'It pulls your voice onto the right notes.', S.switch_, { after: 2500 });
     await step('Too loud or too quiet? Tap the sliders.', null, S.sliders, { after: 1500 });
-    await step('Tap Mix for me.', 'Deivox sets how loud everything is.', [8, 632, 396, 44], { after: 7000 });
+    await step('Tap Mix for me.', 'Deivox sets how loud everything is.', [8, 632, 396, 44], { after: 14_000 });
     await step('Tap Keep it.', null, [16, 810, 380, 48], { after: 2000 });
   },
   async post() {
@@ -300,20 +302,15 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await tap(206, 829, 1500); await tap(206, 523, 6000); await peek('w-going', 0); await tap(206, 829, 2500); await peek('w-take');
     await tap(244, 764, 1200); await peek('w-ask');
   },
-  async choplook() {
-    await take(); await tap(376, 624); await tap(387, 709); await tap(166, 246); await tap(376, 325, 1200); await peek('c-clipmenu'); await slide(300, 600, 0, 400); await peek('c-clipmenu-down'); await page.keyboard.press('Escape'); await wait(600);
-    await tap(388, 28); await tap(250, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500); await peek('c-a');
-    await tap(220, 617, 2500); await peek('c-pads'); await tap(325, 694, 3000); await peek('c-pads2');
-  },
   async chop() {
     lesson('19', 'Cut a recording into pieces', 'Take out the gaps, or move and play the pieces.');
     await take(); await tap(376, 624); await tap(387, 709);
     await step('Tap your recording.', null, [135, 195, 62, 102]);
     await step('Tap the three dots.', 'The others delete it, copy it, split it or double it.', [354, 303, 44, 44], { after: 1200 });
-    await peek('c-m'); await page.keyboard.press('Escape'); await wait(600);
-    await tap(388, 28); await tap(250, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500);
+    await step('Tap Chop.', null, [244, 443, 154, 44], { after: 4500 });
     await step('Pick how to cut it.', 'Phrases cuts in the pauses. Hits is best for drums.', [12, 430, 388, 42], { act: async () => {} });
     await step('Want more or fewer pieces? Slide Cuts.', null, [120, 496, 222, 42], { act: async () => {} });
+    await step('Want to play them like drums? Put the pieces on pads.', 'Just want them in your song? Skip this one.', [14, 596, 384, 44], { act: async () => {} });
     await step('Tap Hear it. Happy? Tap Chop.', 'Nothing is lost. Undo puts it back together.', [[136, 672, 112, 44], [252, 672, 146, 44]], { tapOn: 1, after: 2500 });
     await peek('c-chopped'); await tap(145, 246, 1200); await peek('c-piece');
   },
