@@ -42,7 +42,9 @@ migrations_dir = "migrations"
 # No [ai]: Barvis's ear and song feedback need Cloudflare's models, whose free daily allowance the live app shares.
 # No [[send_email]]: joining by email waits for the owner's yes to mail. With it, allowed_destination_addresses names
 # the owner's own inbox alone, set on the Worker and never written here, and CODE_MAILS_A_DAY = "20".
-# No cron at first: what has to go after a day is cleared whenever somebody asks the server for something.
+
+[triggers]
+crons = ["*/10 * * * *"]     # what has to go after a day or a month
 
 [[r2_buckets]]
 binding = "MEDIA"
