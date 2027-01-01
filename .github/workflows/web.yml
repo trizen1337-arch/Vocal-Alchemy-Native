@@ -44,6 +44,12 @@ jobs:
       - name: Profile picture and banner editor
         working-directory: web
         run: node --no-warnings test/picture-editor.js ${{ matrix.browser }}
+      - name: The page for people from BandLab, switched on here alone
+        working-directory: web
+        run: node --no-warnings test/from-bandlab-browser.js ${{ matrix.browser }} from-bandlab
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'from-bandlab-${{ matrix.browser }}', path: web/from-bandlab, retention-days: 7, if-no-files-found: ignore }
   studio:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

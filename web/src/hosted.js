@@ -7,6 +7,7 @@
 //   APPS_PAUSED_IN  places where the app files aren't handed out for now, such as US-CA
 //                   (country, then Cloudflare's region code; several with a comma). Not set: everywhere.
 //                   The website itself stays open there. Files on GitHub and in Google Play aren't ours to stop.
+//   FROM_BANDLAB  "true" shows the page for people from BandLab (docs/from-bandlab.md). Not set: hidden.
 import site, { bringPage } from './worker.js';
 
 const FROM = 'https://raw.githubusercontent.com/trizen1337-arch/Vocal-Alchemy-Native';
@@ -155,7 +156,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/v1/bring') return bringPage(url, env);
     if (url.pathname.startsWith('/v1/app/')) return app(request, env);
-    return site.fetch(request, { SOCIAL: env.SOCIAL, ASSETS: { fetch: r => file(r, env) } }, ctx);
+    return site.fetch(request, { SOCIAL: env.SOCIAL, FROM_BANDLAB: env.FROM_BANDLAB, ASSETS: { fetch: r => file(r, env) } }, ctx);
   },
   scheduled: (event, env, ctx) => { ctx.waitUntil(copy(env).then((said) => console.log(said))); },
 };

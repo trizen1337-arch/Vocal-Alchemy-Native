@@ -139,3 +139,9 @@ test('only the paired bridge pages relax isolation and the notice defaults off',
   }
   assert.equal((await get('https://deivox.win.example')).status, 404);
 });
+
+test('the page for people from BandLab opens here only when it is switched on', async () => {
+  const get = (FROM_BANDLAB) => worker.fetch(new Request('https://deivox.win/from-bandlab'), { FROM_BANDLAB, FILES: { get: async () => null } });
+  for (const off of [undefined, 'false']) assert.doesNotMatch(await (await get(off)).text(), /BandLab/);
+  const on = await get('true'); assert.equal(on.status, 200); assert.match(await on.text(), /Coming from BandLab/);
+});

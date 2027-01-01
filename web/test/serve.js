@@ -32,10 +32,11 @@ async function asset(request) {
   return new Response(body, { headers: h });
 }
 /** The demo town in a process of its own, as the app's own tests use it. */
-export async function start({ port = 0, args = [] } = {}) {
+export async function start({ port = 0, args = [], vars = {} } = {}) {
   const town = spawn(process.execPath, ['--no-warnings', path.join(here, '../../social/worker/demo/serve.js'), '0', ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
   const info = await new Promise((ok, no) => { let s = ''; town.stdout.on('data', (d) => { s += d; const i = s.indexOf('\n'); if (i > 0) ok(JSON.parse(s.slice(0, i))); }); town.on('exit', (c) => no(new Error(`the town left: ${c}`))); });
   const env = {
+    ...vars,
     ASSETS: { fetch: asset },
     SOCIAL: { fetch: (r) => { const u = new URL(r.url); return fetch(new Request(`http://127.0.0.1:${info.port}${u.pathname}${u.search}`, r)); } },
   };
