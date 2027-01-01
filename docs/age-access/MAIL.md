@@ -33,7 +33,7 @@ Cloudflare still keeps the recipient, the subject and the outcome, for 31 days b
 
 ## 3. The test server first
 
-**Up since Jan 1, 13:50 UTC.** Server version 1bb8fa9f and website 627e2f1b (`claude/deivox-staging-site`), both built from 6f358a33, database at `0051`. Before that it ran Beta 8: to go back, deploy server version 0a965754 and set `SITE` of `deivox-staging` to b701ec57. Migrations stay, Beta 8 doesn't mind them. The copying schedule is off again. A schedule that was just switched on took eleven minutes to start.
+**Up since Jan 1, 13:50 UTC.** Server version 1bb8fa9f (6f358a33) and since 18:03 UTC website 52b97567 (`claude/deivox-staging-site`, built from 12c7744b, with the Join button that says what is missing), database at `0051`. Before that it ran Beta 8: to go back, deploy server version 0a965754 and set `SITE` of `deivox-staging` to b701ec57. Migrations stay, Beta 8 doesn't mind them. The copying schedule is off again. A schedule that was just switched on took eleven minutes to start.
 
 How it was set up:
 

@@ -115,7 +115,7 @@ Only when the copy there is to let 13 to 17 in. Google's Families policy is abou
 1. Fill in a handle without spaces, a password twice, and a birthday that makes you 14 (typed, month first). While Join is grey, the line above it says what is missing. Then give a parent's address you can open.
 2. Open the mail. Note whether it was in spam. On its page switch on both, then say yes.
 3. Back on the first page tap **Look again**. There should be Songs, Chat, Studio and Me, and no comments, private messages or search.
-4. In the chat write "add me on snap", then "anyone need a hook?". Only the second should go through.
+4. In the chat write "add me on snap". The house rules come up once: accept them and send it again. It should be refused. Then "anyone need a hook?" should go through.
 
 The same way is walked by a machine with an emulated phone: `web/test/young-live.js`, started by `[staging-young]` in a commit's message.
 
