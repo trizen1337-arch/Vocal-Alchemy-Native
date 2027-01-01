@@ -10,28 +10,33 @@
      "about": "Make your account. It is free.",
      "steps": [
       {
-       "say": "Open the website, then tap Feed.",
-       "more": "deivox.risingsunresell.workers.dev",
+       "say": "Open Deivox, then tap Feed.",
+       "more": "You can look around the Studio first, without an account.",
        "picture": "1-1.webp"
+      },
+      {
+       "say": "New here? Tap the first button.",
+       "more": "Already have an account? Tap Sign in.",
+       "picture": "1-2.webp"
       },
       {
        "say": "Fill in these boxes.",
        "more": "The handle is your @name, with no spaces.",
-       "picture": "1-2.webp"
+       "picture": "1-3.webp"
       },
       {
        "say": "Add your birthday, then tap Join.",
-       "more": "Deivox is for 18 and up. No invite code? Leave it empty.",
-       "picture": "1-3.webp"
+       "more": "Just type the numbers. Deivox is for 18 and up.",
+       "picture": "1-4.webp"
       },
       {
        "say": "Save this code somewhere safe.",
        "more": "It gets you back in if you forget your password.",
-       "picture": "1-4.webp"
+       "picture": "1-5.webp"
       },
       {
        "say": "You're in! These buttons take you everywhere.",
-       "picture": "1-5.webp"
+       "picture": "1-6.webp"
       }
      ]
     },
@@ -696,6 +701,86 @@
        "say": "Tap Place.",
        "more": "It goes into the first free spot in your song.",
        "picture": "18-5.webp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Finish it",
+   "lessons": [
+    {
+     "id": "19",
+     "title": "Cut a recording into pieces",
+     "about": "Take out the gaps, or move and play the pieces.",
+     "steps": [
+      {
+       "say": "Tap your recording.",
+       "picture": "19-1.webp"
+      },
+      {
+       "say": "Tap the three dots.",
+       "more": "The others delete it, copy it, split it or double it.",
+       "picture": "19-2.webp"
+      },
+      {
+       "say": "Tap Chop.",
+       "picture": "19-3.webp"
+      },
+      {
+       "say": "Pick how to cut it.",
+       "more": "Phrases cuts in the pauses. Hits is best for drums.",
+       "picture": "19-4.webp"
+      },
+      {
+       "say": "Want more or fewer pieces? Slide Cuts.",
+       "picture": "19-5.webp"
+      },
+      {
+       "say": "Want to play them like drums? Put them on pads.",
+       "more": "Just want them in your song? Skip this one.",
+       "picture": "19-6.webp"
+      },
+      {
+       "say": "Tap Hear it. Happy? Tap Chop.",
+       "more": "Nothing is lost. Undo puts it back together.",
+       "picture": "19-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "20",
+     "title": "Finish it with mastering",
+     "about": "The last touch: it makes your song loud and even.",
+     "steps": [
+      {
+       "say": "Tap the three dots at the top.",
+       "more": "Mix your song first, as in lesson 3.",
+       "picture": "20-1.webp"
+      },
+      {
+       "say": "Tap Mastering.",
+       "picture": "20-2.webp"
+      },
+      {
+       "say": "Tap a style.",
+       "more": "Not sure? Balanced suits most songs.",
+       "picture": "20-3.webp"
+      },
+      {
+       "say": "Press play to hear it.",
+       "more": "Flip the switch at the top to hear it off and on.",
+       "picture": "20-4.webp"
+      },
+      {
+       "say": "Turn the knob for more or less.",
+       "more": "Normal is a good place to stay.",
+       "picture": "20-5.webp"
+      },
+      {
+       "say": "Tap Apply.",
+       "more": "Now post it, or save it as a file with the arrow at the top.",
+       "picture": "20-6.webp"
       }
      ]
     }
