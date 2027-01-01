@@ -19,7 +19,7 @@ const sayList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.l
 // The list ------------------------------------------------------------------------
 
 const standing = (s) => (s.status === 'posted' ? 'It is out' : s.you === 'asked' ? `${label(s.host)} wants you on it` : s.you === 'wants' ? `Waiting for ${label(s.host)} to let you in`
-  : s.inStudio ? (s.inStudio.you ? 'You are in the studio with it' : `${label(s.inStudio.who)} is in the studio`) : s.waiting ? `${count(s.waiting, 'part')} of the lyrics waiting to go in` : s.fresh ? 'New since you were here' : some(s.needs).length ? `Looking for ${sayList(some(s.needs))}` : s.version ? `Last worked on ${ago(s.updatedAt)}` : 'Nothing in it yet');
+  : s.inStudio && !s.inStudio.live ? 'Editing turn reserved' : s.inStudio ? (s.inStudio.you ? 'You are in the studio with it' : `${label(s.inStudio.who)} is in the studio`) : s.waiting ? `${count(s.waiting, 'part')} of the lyrics waiting to go in` : s.fresh ? 'New since you were here' : some(s.needs).length ? `Looking for ${sayList(some(s.needs))}` : s.version ? `Last worked on ${ago(s.updatedAt)}` : 'Nothing in it yet');
 export function SharedRow({ song: s }) {
   return html`<a class="cyphercard" href=${`/collab/${s.id}`}><span class="title cut">${s.title}</span><span class="small">${label(s.host)}'s song together${s.bpm ? `, ${Math.round(s.bpm)} BPM` : ''}</span><div class="lineup">${s.people.map((p) => html`<span class="seat done" key=${p.who.handle}><${Face} person=${{ ...p.who, member: false }} size=${40}/></span>`)}</div><span class=${cx('small', (s.you === 'asked' || s.fresh || s.inStudio) && 'gold')}>${standing(s)}</span></a>`;
 }
@@ -54,20 +54,25 @@ export function NewCollabPage({ params, start }) {
 }
 const FROM = ['A beat', 'A song of mine', 'Nothing yet'];
 function NewShared({ params, top, source }) {
-  const who = params.get('with'), of = params.get('title') || '', [d, set] = useState({ title: of.slice(0, 60), from: source ? 1 : 0, needs: [], anyone: false, invite: who ? [who.toLowerCase()] : [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
+  const request = session.libraryInvite;
+  const local = !source && request && request.key === params.get('library') && request.account === session.me?.id ? request.name : '';
+  useEffect(() => { if (local) delete session.libraryInvite; }, []);
+  const who = params.get('with'), of = local || params.get('title') || '', [d, set] = useState({ title: of.slice(0, 60), from: source || local ? 1 : 0, needs: [], anyone: false, invite: who ? [who.toLowerCase()] : [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   const given = params.get('beat'), tag = useLoad(given ? `beat-${given}` : null, () => api.get(`/v1/beats/${given}`)).value?.beat;
-  const [picked, setBeat] = useState(null), beat = picked || tag, [song, setSong] = useState(null), ok = !!d.title.trim() && (d.from === 2 || (d.from === 0 ? beat : song));
+  const [picked, setBeat] = useState(null), beat = picked || tag, [song, setSong] = useState(local ? { name: local } : null), ok = !!d.title.trim() && (d.from === 2 || (d.from === 0 ? beat : song));
   const pickBeat = () => session.show(({ close }) => html`<${PickBeat} onPick=${(x) => { setBeat(x); close(); }}/>`);
   const pickSong = () => session.show(({ close }) => html`<${PickSong} onPick=${(x) => { setSong(x); set((o) => ({ ...o, title: o.title || x.name })); close(); }}/>`);
   const what = d.from === 0 ? beat && (beat.title || beat.song) : song?.name, toggle = (w) => on('needs')(d.needs.includes(w) ? d.needs.filter((x) => x !== w) : [...d.needs, w].slice(-6));
   const start = () => act(async () => {
+    if (d.from === 1 && !(await studio.songs()).some(x => !x.shared && x.name === song?.name))
+      return session.say('Select an available personal project first');
     studio.rouse();
     const s = (await api.post('/v1/shared', { ...(source && { sourceTrackId: source }), title: d.title.trim(), anyone: d.anyone, needs: d.needs, invite: d.invite })).song;
     session.swap(`/collab/${s.id}`);
     if (d.from === 0) await studio.together(s.id, s.title, { beat: beat.audio ? beat : { title: beat.song, blob: beat.blob, ext: beat.name.split('.').pop().toLowerCase() } });
     else if (d.from === 1) await studio.together(s.id, s.title, { from: song.name });
   });
-  return html`<${Page} title="Start a collab" close><${Scroll} className="form loose">${source ? html`<p class="small">Link a copy to ${of}. Approved members can hear the full recordings used by the project, including trimmed audio, and read its lyrics. Only share material you have permission to share.</p>` : top}
+  return html`<${Page} title="Start a collab" close><${Scroll} className="form loose">${d.from === 1 && !source && html`<p class="small">Approved members receive a copy with lyrics and full recordings, including trimmed audio. Your original stays private.</p>`}${source ? html`<p class="small">Link a copy to ${of}. Approved members can hear the full recordings used by the project, including trimmed audio, and read its lyrics. Only share material you have permission to share.</p>` : top}
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} placeholder="What are you calling it?" max=${60} capitals/>
       <div class="labeled"><span class="small strong">Start from</span>${!source && html`<${Chips} inset=${false} options=${FROM} selected=${d.from} onSelect=${on('from')}/>`}
         ${d.from < 2 && (what ? html`<div class="line"><${Icon} g=${d.from ? 'Mic' : 'Beat'} size=${20} color="var(--on)"/><span class="title cut grow">${what}</span><${TextAction} text="Change" onClick=${d.from ? pickSong : pickBeat}/></div>` : html`<${Push} text=${d.from ? 'Pick one of your songs' : 'Pick a beat'} look="quiet" icon=${d.from ? 'Mic' : 'Beat'} onClick=${d.from ? pickSong : pickBeat}/>`)}</div>
@@ -110,7 +115,7 @@ export function SharedScreen({ id }) {
   return html`<${Page} title="Collab" actions=${s && html`<${Shield} type="shared" id=${id} then=${load.again}/>${s.anyone && open && html`<${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`shared:${id}`)}/>`}<${MoreMenu} items=${menu}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${() => html`
       <div class="pad cypherhead"><h1 class="h1">${s.title}</h1><p class="small">A song together${s.bpm ? `, ${Math.round(s.bpm)} BPM` : ''}, ${count(s.people.length, 'person', 'people')}. ${s.status === 'posted' ? 'It is out.' : s.status === 'ended' ? 'This one was called off.' : `Started by ${label(s.host)}.`}</p></div>
       ${s.status === 'posted' && html`<div class="pad col"><${Push} text="Hear the song" icon="Play" onClick=${() => session.open(`/track/${s.trackId}`)}/></div>`}
-      ${isIn && open && html`${s.inStudio && html`<div class="row instudio"><${Face} person=${s.inStudio.who} size=${32}/><span class="small">${s.inStudio.you ? 'You have it open in the studio' : `${label(s.inStudio.who)} is in the studio with it now`}</span></div>`}
+      ${isIn && open && html`${s.inStudio && html`<div class="row instudio"><${Face} person=${s.inStudio.who} size=${32}/><span class="small">${!s.inStudio.live ? 'Editing turn reserved' : s.inStudio.you ? 'You have it open in the studio' : `${label(s.inStudio.who)} is in the studio with it now`}</span></div>`}
         ${s.mix ? html`<button type="button" class="row press" onClick=${() => hear(mixKey, s.mix.path, { title: s.title, artist: 'So far' }, s.mix.ms)}><span class="cspot" style=${`color:${TOGETHER};background:${TOGETHER}2e`}><${Icon} g=${hearing ? 'Pause' : 'Play'} size=${22}/></span><span class="grow"><span class="title">Hear it so far</span><span class="small">${clock(s.mix.ms)}${s.mix.of < s.version ? ', from a little earlier' : ''}</span></span></button>` : !s.version && html`<${Empty} g="Handshake" title="Nothing in it yet" body="Open it in the studio and lay something down. The others get it when you leave."/>`}`}
       ${s.wants?.length > 0 && html`<${Section} text="Want to join"/>${s.wants.map((w) => html`<div class="row" key=${w.who.handle}><a class="plain" href=${`/u/${w.who.handle}`}><${Face} person=${w.who} size=${44}/></a><span class="grow"><span class="title cut">${label(w.who)}</span>${w.what && html`<span class="small cut">${w.what}</span>`}</span><span class="line"><${Push} text="No" small look="quiet" onClick=${() => change(() => api.post(`${at}/person`, { handle: w.who.handle, do: 'no' }))}/><${Push} text="Let in" small onClick=${() => change(() => api.post(`${at}/person`, { handle: w.who.handle, do: 'in' }), `${label(w.who)} is in`)}/></span></div>`)}`}
       ${s.needs.length > 0 && open && html`<${Section} text="Looking for"/>${s.needs.map((n) => { const by = n.by && s.people.find((p) => p.who.handle === n.by); return html`<div class="row" key=${n.what}>${by ? html`<${Face} person=${by.who} size=${44}/>` : html`<span class="seat free big"/>`}<span class="grow"><span class="title cut">${n.what}</span><span class="small">${by ? `${label(by.who)} is on it` : 'Still looking'}</span></span>${!n.by && s.you !== 'wants' && html`<${Push} text="I'll do it" small look="quiet" onClick=${() => (session.signedIn ? change(() => api.post(`${at}/join`, { what: n.what }), isIn || s.you === 'asked' ? "It's yours" : `${label(s.host)} has been asked`) : session.open('/account'))}/>`}</div>`; })}`}
@@ -130,7 +135,7 @@ export function SharedScreen({ id }) {
 /** Words for the song, which wait until it is saved the next time. */
 const writeWords = (s, w, then) => session.show(({ close }) => {
   const [kind, setKind] = useState(() => w?.heading || 'Verse'), [text, setText] = useState(w?.body || ''), other = s.inStudio && !s.inStudio.you && s.inStudio.who, kinds = KINDS.includes(kind) ? KINDS : [kind, ...KINDS];
-  return html`<${SheetBody} title="Your lyrics" about=${other ? `${label(other)} is in the studio. They go into the song when they save or leave.` : 'They go into the song the next time somebody saves it.'}><div class="pad col"><${Chips} inset=${false} options=${kinds} selected=${kinds.indexOf(kind)} onSelect=${(i) => setKind(kinds[i])}/>
+  return html`<${SheetBody} title="Your lyrics" about=${other && s.inStudio.live ? `${label(other)} is in the studio. They go into the song when they save or leave.` : 'They go into the song the next time somebody saves it.'}><div class="pad col"><${Chips} inset=${false} options=${kinds} selected=${kinds.indexOf(kind)} onSelect=${(i) => setKind(kinds[i])}/>
     <${Input} value=${text} onInput=${setText} placeholder="Write your part" max=${4000} lines=${9} capitals/><${Push} text=${w ? 'Change it' : 'Send my lyrics'} disabled=${!text.trim()} onClick=${() => act(async () => { await api.put(`/v1/shared/${s.id}/words`, { ...(w && { id: w.id }), heading: kind, body: text.trim() }); close(); then(); session.say('They wait for the next save'); })}/></div><//>`;
 });
 const readWords = (s) => session.show(() => html`<${SheetBody} title="Lyrics"><div class="sheetlist tall"><p class="words pad">${s.lyrics}</p></div><//>`);

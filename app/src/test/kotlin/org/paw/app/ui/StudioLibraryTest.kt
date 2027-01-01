@@ -41,4 +41,22 @@ class StudioLibraryTest {
         assertEquals(setOf(a, b), rows.mapNotNull { it.local }.toSet())
         assertEquals(2, rows.map { it.key }.toSet().size)
     }
+
+    @Test fun mineIncludesHostedAndExcludesGuests() {
+        val hosted = cloud("a", "Hosted", 8).copy(owned = true)
+        val invited = cloud("b", "Guest", 9)
+        val rows = studioLibraryRows(listOf(local("Solo", 1)), emptyMap(), listOf(hosted, invited), StudioLibraryFilter.Mine)
+        assertEquals(listOf("a", null), rows.map { it.shared?.id })
+        val linked = local("Local", 2)
+        assertEquals(linked, studioLibraryRows(listOf(linked), mapOf(linked.dir to "a"), listOf(hosted), StudioLibraryFilter.Mine).single().local)
+    }
+
+    @Test fun searchSortAndFavoritesCompose() {
+        val a = local("Zen mix", 10)
+        val b = local("Alpha mix", 2).copy(favorite = true)
+        fun rows(stars: Boolean) = studioLibraryRows(listOf(a, b, local("Other", 5)), emptyMap(), emptyList(),
+            StudioLibraryFilter.All, " MIX ", alphabetical = true, favorites = stars).map { it.local }
+        assertEquals(listOf(b, a), rows(false))
+        assertEquals(listOf(b), rows(true))
+    }
 }

@@ -12,6 +12,7 @@ export function libraryProjects(songs) {
       : count ? host + ' + ' + count + (count === 1 ? ' other' : ' others') : host;
     const editor = canOpen && s.inStudio?.live === true && !s.inStudio?.you ? label(s.inStudio.who) : '';
     return { id: s.id, title: s.title, summary, updatedAt: Number.isFinite(s.updatedAt) ? s.updatedAt : 0,
+      owned: s.yours === true, fresh: canOpen && s.fresh === true, version: Number.isInteger(s.version) ? s.version : 0,
       presence: editor ? editor + ' is in Studio' : '', canOpen };
   });
 }

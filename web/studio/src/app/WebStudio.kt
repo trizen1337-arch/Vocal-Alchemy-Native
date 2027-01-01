@@ -433,6 +433,13 @@ private fun Studio() {
                 entries = entries,
                 summaries = summaries,
                 library = webLibrary(entries) { id, title -> scope.launch { openShared(id, title, null, null, micOrUsb) } },
+                removedProjects = { store.removed() },
+                manage = { entry, action ->
+                    if (action == ProjectStore.LibraryAction.Duplicate) bringSong(entry.dir)
+                    store.libraryAction(entry, action)
+                    entries = store.list()
+                    waitFor(web.store.saveAll())
+                },
                 loading = false,
                 onOpen = { e -> scope.launch { org.paw.app.model.SharedLink.of(e.dir)?.takeIf { page.signedIn() as Boolean && page.online() as Boolean && page.libraryAllowed() as Boolean }?.let { openShared(it.id, it.title, null, null, micOrUsb, own = e.dir) } ?: openSong(e.dir) } },
                 onCreate = {
@@ -685,7 +692,7 @@ private fun webLibrary(entries: List<ProjectStore.Entry>, open: (String, String)
             projects = List(songs.length()) { i ->
                 val song = songs.getJSONObject(i)
                 StudioLibraryProject(song.getString("id"), song.getString("title"), song.getString("summary"),
-                    song.optLong("updatedAt"), song.optString("presence").ifBlank { null }, song.optBoolean("canOpen"))
+                    song.optLong("updatedAt"), song.optString("presence").ifBlank { null }, song.optBoolean("canOpen"), song.optBoolean("owned"), song.optBoolean("fresh"), song.optInt("version"))
             }
             Unit
         }
@@ -694,6 +701,7 @@ private fun webLibrary(entries: List<ProjectStore.Entry>, open: (String, String)
     LaunchedEffect(projects) { web.Faces.need(projects.joinToString { it.title + it.summary + (it.presence ?: "") }) }
     if (!allowed) return null
     return StudioLibraryState(links, projects, signedIn, status,
+        onInvite = { page.libraryInvite(it.name) },
         onStart = { page.libraryStart() },
         onOpen = { project ->
             if (project.canOpen && page.signedIn() as Boolean && page.online() as Boolean && page.libraryAllowed() as Boolean) open(project.id, project.title)

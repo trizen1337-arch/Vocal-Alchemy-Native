@@ -31,7 +31,7 @@ class ProjectStore(
     private val legacyRoot: File = File(context.getExternalFilesDir(null), "projects")
     private val prefs = org.paw.app.AppPrefs.of(context)
 
-    data class Entry(val name: String, val dir: File, val lastModified: Long)
+    data class Entry(val name: String, val dir: File, val lastModified: Long, val favorite: Boolean = false)
 
     /** What the song list shows of a song without opening it: each track's
      *  clips as (start, end) frames, the length and the tempo. */
@@ -106,10 +106,78 @@ class ProjectStore(
                 val stamp =
                     if (main.exists()) main.lastModified()
                     else File(it, "project.json.bak").lastModified()
-                Entry(it.name, it, stamp)
+                Entry(it.name, it, stamp, File(it, ".favorite").exists())
             }
             .sortedByDescending { it.lastModified }
     }
+
+    // Removed folders are invisible to songDirs. Never evict a recording on a timer.
+    fun removed(): List<Entry> = listOf(root, legacyRoot).distinct().flatMap { base ->
+        File(base, ".deivox-removed").listFiles().orEmpty().flatMap { bin ->
+            if (bin.name.toLongOrNull() == null) emptyList()
+            else songDirs(bin).map { Entry(it.name, it, bin.name.toLong()) }
+        }
+    }.sortedByDescending { it.lastModified }
+
+    fun libraryAction(entry: Entry, action: LibraryAction) {
+        val dir = entry.dir
+        val base = dir.parentFile ?: throw SongTrouble("Missing project folder")
+        if (action == LibraryAction.Restore || action == LibraryAction.Erase) {
+            require(removed().any { it.dir == dir })
+            val target = File(base.parentFile?.parentFile, entry.name)
+            if (action == LibraryAction.Restore) {
+                if (target.exists()) throw SongTrouble("Rename the active project with this name first")
+                if (!dir.renameTo(target)) throw SongTrouble("Could not restore this project")
+            } else if (!dir.deleteRecursively()) throw SongTrouble("Could not remove every file")
+            base.delete()
+            return
+        }
+        require((base == root || base == legacyRoot) && opens(dir))
+        when (action) {
+            LibraryAction.Favorite -> {
+                val marker = File(dir, ".favorite")
+                if (!(if (entry.favorite) marker.delete() else marker.createNewFile()))
+                    throw SongTrouble("Could not change favorite")
+            }
+            LibraryAction.Remove -> {
+                val bin = File(File(base, ".deivox-removed"), System.currentTimeMillis().toString())
+                if (!bin.mkdirs()) throw SongTrouble("Could not create recovery folder")
+                slotFor(dir).let { slot -> synchronized(slot) {
+                    slot.last = nextSave()
+                    if (!dir.renameTo(File(bin, dir.name))) {
+                        bin.delete()
+                        throw SongTrouble("Could not move project to Recently deleted")
+                    }
+                } }
+            }
+            LibraryAction.Duplicate -> {
+                val original = load(dir) ?: throw SongTrouble("Cannot read project")
+                val copy = original.copy(uid = "", name = entry.name.take(52) + " copy").withUids()
+                val temp = File(root, ".copy-" + nextSave())
+                ensureRoot()
+                if (!temp.mkdir()) throw SongTrouble("Cannot create copy")
+                try {
+                    val audio = File(dir, "audio").canonicalFile
+                    audioDir(temp)
+                    for (take in copy.takesUsed().distinct()) {
+                        val source = File(dir, take)
+                        if (!TAKE_PATH.matches(take) || source.canonicalFile.parentFile != audio || !source.isFile)
+                            throw SongTrouble("Missing recording. Original unchanged.")
+                        val dest = source.copyTo(File(temp, take))
+                        if (dest.length() != source.length()) throw SongTrouble("Recording copy failed")
+                    }
+                    var name = copy.name
+                    var n = 2
+                    while (dirFor(name).exists()) name = "${copy.name} ${n++}"
+                    if (!save(temp, copy.copy(name = name)) || !temp.renameTo(dirFor(name)))
+                        throw SongTrouble("Could not save copy")
+                } finally { if (temp.exists()) temp.deleteRecursively() }
+            }
+            else -> error("Unknown project action")
+        }
+    }
+
+    enum class LibraryAction { Favorite, Duplicate, Remove, Restore, Erase }
 
     fun dirFor(name: String): File = File(root, sanitize(name))
 

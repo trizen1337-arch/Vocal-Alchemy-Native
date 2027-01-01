@@ -685,6 +685,11 @@ class MainActivity : ComponentActivity() {
                         entries = entries,
                         summaries = summaries,
                         library = if (social.young == null && !social.unsure) org.paw.app.social.studioLibrary(applicationContext, lifecycle, social, entries) { id, title -> openShared(id, title) } else null,
+                        removedProjects = { withContext(Dispatchers.IO) { store.removed() } },
+                        manage = { entry, action ->
+                            withContext(Dispatchers.IO) { store.libraryAction(entry, action) }
+                            lookAgain()
+                        },
                         loading = !songsReady,
                         onOpen = { openOwn(it.dir) },
                         onCreate = {
