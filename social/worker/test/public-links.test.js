@@ -4,7 +4,7 @@ import { world } from './harness.js';
 import { recordVerifiedAgeSignal } from '../src/age.js';
 
 const text = response => Buffer.from(response.body).toString();
-const host = 'https://public.example';
+const host = 'https://deivox.win';
 
 test('public artist and song links use canonical URLs and play without a session', async () => {
   const w = world({ PUBLIC_SITE_ORIGIN: host });
@@ -26,6 +26,7 @@ test('public artist and song links use canonical URLs and play without a session
   assert.match(text(profile), /Open &lt;Mix&gt;/);
   assert.doesNotMatch(text(profile), /Community only|Private display biography|unlisted\.example|email/);
   const page = await w.get('/s/' + track);
+  assert.ok(text(page).includes('rel="canonical" href="' + host + '/s/' + track + '"'));
   assert.equal(page.status, 200);
   assert.match(text(page), /property="og:type" content="music.song"/);
   assert.ok(text(page).includes(host + '/track/' + track));
@@ -123,4 +124,9 @@ test('only the song owner can create or revoke a public song link', async () => 
   assert.equal((await w.get('/s/' + id)).status, 200);
   assert.equal((await w.del(path, owner)).status, 200);
   assert.equal((await w.get('/s/' + id)).status, 404);
+});
+
+test('unset public origin preserves existing links', async () => {
+  const { publicOrigin } = await import('../src/publicLinks.js');
+  assert.equal(publicOrigin({}), 'https://deivox.risingsunresell.workers.dev');
 });

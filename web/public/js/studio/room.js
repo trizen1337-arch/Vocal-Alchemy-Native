@@ -306,3 +306,13 @@ export function wentAway() {
   room.controls.back();
   setTimeout(() => { if (room.shown !== 'songs' && ![SONG, SETTINGS].includes(session.stack[session.stack.length - 1]?.path)) session.open(room.shown === 'song' ? SONG : SETTINGS); }, 60);
 }
+
+// The bridge waits for this tab to close and release its studio lock.
+if (globalThis.BroadcastChannel) {
+  const copies = new BroadcastChannel('deivox-bring');
+  copies.onmessage = async ({ data }) => {
+    if (data !== 'save' || !room.host || room.controls?.state() === 'recording') return;
+    await room.host.store.saveAll();
+    session.say(room.host.store.full ? 'Free some space to save your songs.' : 'Studio saved. Close this tab to copy your songs.');
+  };
+}

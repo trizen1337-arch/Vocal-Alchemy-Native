@@ -6,6 +6,7 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  "routes": [{ "pattern": "deivox.win", "custom_domain": true }],
   "preview_urls": false,
   // Errors only, for up to 7 days. The line per visit stays off: it has the full internet
   // address and place, and /privacy says those aren't kept (test/worker.test.js looks).

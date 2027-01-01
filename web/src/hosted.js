@@ -7,7 +7,7 @@
 //   APPS_PAUSED_IN  places where the app files aren't handed out for now, such as US-CA
 //                   (country, then Cloudflare's region code; several with a comma). Not set: everywhere.
 //                   The website itself stays open there. Files on GitHub and in Google Play aren't ours to stop.
-import site from './worker.js';
+import site, { bringPage } from './worker.js';
 
 const FROM = 'https://raw.githubusercontent.com/trizen1337-arch/Vocal-Alchemy-Native';
 const KEPT = 2;    // versions kept behind the one that is shown, for pages still open and for going back
@@ -151,6 +151,11 @@ export async function tidy(env, now = Date.now()) {
 const must = async (r) => { if (!r.ok) throw new Error(`${r.status} for ${r.url}`); return r; };
 
 export default {
-  fetch: (request, env, ctx) => (new URL(request.url).pathname.startsWith('/v1/app/') ? app(request, env) : site.fetch(request, { SOCIAL: env.SOCIAL, ASSETS: { fetch: (r) => file(r, env) } }, ctx)),
+  fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === '/v1/bring') return bringPage(url, env);
+    if (url.pathname.startsWith('/v1/app/')) return app(request, env);
+    return site.fetch(request, { SOCIAL: env.SOCIAL, ASSETS: { fetch: r => file(r, env) } }, ctx);
+  },
   scheduled: (event, env, ctx) => { ctx.waitUntil(copy(env).then((said) => console.log(said))); },
 };

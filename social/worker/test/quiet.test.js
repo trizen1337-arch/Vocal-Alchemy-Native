@@ -61,12 +61,13 @@ test('by invitation, with the password, and with their word for it', async () =>
 });
 
 test('with the link it can be heard, and it says nothing about whose it is', async () => {
-  const { w, mum, invite, make, song, path, mine } = await home();
+  const { w, mum, invite, make, song, path, mine } = await home({ PUBLIC_SITE_ORIGIN: 'https://deivox.win' });
   await invite('mumofkay');
   const beat = (await w.post('/v1/beats', mum, { title: 'Night Bus', durationMs: 60_000, rightsOk: true })).body;
   w.env.DB.db.exec(`UPDATE beats SET status = 'live'`);
   const page = await make(), p = path(page), id = await song(page, 'Moon <Boots>', { beatId: w.sql('SELECT id FROM beats').id });
   assert.ok(beat);
+  assert.equal(page.link, 'https://deivox.win' + p);
   const list = await w.get(p), one = await w.get(`${p}/${id}`);
   assert.match(words(list), /Little Comet[\s\S]*Moon &lt;Boots&gt;/);
   assert.match(words(one), /on the beat “Night Bus”/);

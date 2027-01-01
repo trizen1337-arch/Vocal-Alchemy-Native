@@ -102,6 +102,9 @@ jobs:
       - name: Browser
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Bring songs between two local addresses
+        working-directory: web
+        run: node --no-warnings test/bring-browser.js ${{ matrix.browser }}
       - name: Drag a sample with the mouse
         working-directory: web
         run: node --no-warnings test/clip-drag.js ${{ matrix.browser }}
@@ -303,6 +306,9 @@ jobs:
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser == 'webkit' && 'webkit' || 'chromium' }}
       - working-directory: web
         run: node --no-warnings test/live.js https://${{ contains(github.event.head_commit.message, '[staging-look]') && 'deivox-staging' || 'deivox' }}.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
+      - if: contains(github.event.head_commit.message, '[staging-look]') == false
+        working-directory: web
+        run: node --no-warnings test/live.js https://deivox.win /tmp/look-win ${{ matrix.browser }}
       - if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
   # Only the studio, on a scratch branch, to try it before the rest is done. Nothing copies from there.

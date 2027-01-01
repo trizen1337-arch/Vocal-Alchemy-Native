@@ -20,6 +20,7 @@ const YEAR = 365 * 24 * 3600;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/v1/bring') return bringPage(url, env);
     const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
     if (url.protocol === 'http:' && !local) {
       url.protocol = 'https:';
@@ -98,3 +99,30 @@ export function readCookie(all, name) {
 }
 
 const say = (status, error, message) => new Response(JSON.stringify({ error, message }), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+// Hosted and direct deployments both enter here before pass() reads a cookie.
+const pairs = [
+  ['https://deivox.risingsunresell.workers.dev', 'https://deivox.win'],
+  ['http://localhost:18781', 'http://localhost:18782'],
+];
+export function bringPage(url, env) {
+  const pair = pairs.find(p => p.includes(url.origin));
+  const headers = { 'cache-control': 'no-store' };
+  if (!pair) return new Response(null, { status: 404, headers });
+  const source = url.origin === pair[0];
+  if (url.search === '?settings') return Response.json({ source, notice: source && env.BRING_NOTICE === 'true', destination: pair[1] }, { headers });
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Bring my songs · Deivox</title>
+    <style>body{font:1.1rem/1.5 system-ui;color:#fafafa;background:#16151a;max-width:32rem;margin:6vh auto;padding:1rem;overflow-wrap:anywhere}
+    button{font:inherit;border:none;background:#c1f889;padding:.7rem 1rem;border-radius:1rem}a{color:#c1f889}</style>
+    <body data-peer="${source ? pair[1] : pair[0]}" data-source="${source}">
+    <h1>Bring my songs</h1><p>Your originals stay at the old address. Keep both windows open until copying finishes.</p>
+    <ul></ul><p id="waiting"></p><p role="status"></p><button disabled>${source ? 'Copy to deivox.win' : 'Open the old address'}</button>
+    ${source ? '' : '<p><a href="/studio">Back to the studio</a></p>'}
+    <script type="module" src="/js/bring.js"></script></body></html>`, { headers: {
+      ...headers, 'content-type': 'text/html;charset=utf-8', 'cross-origin-opener-policy': 'unsafe-none',
+      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      'referrer-policy': 'no-referrer',
+    } });
+}

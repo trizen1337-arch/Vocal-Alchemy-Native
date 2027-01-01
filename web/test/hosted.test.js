@@ -123,3 +123,19 @@ test('where the apps are paused nobody gets one, and the website goes on', async
   assert.equal(await (await from('/get', CA)).text(), '<p>one'); assert.deepEqual(await (await from('/v1/me', CA)).json(), { from: 'social' });
   for (const cf of others) { assert.equal((await (await from('/get.json', cf)).json()).name, 'Beta 1'); assert.notEqual((await from('/v1/app/Deivox-beta-1.apk', cf)).status, 451); }
 });
+
+test('only the paired bridge pages relax isolation and the notice defaults off', async () => {
+  const old = 'https://deivox.risingsunresell.workers.dev', fresh = 'https://deivox.win';
+  const get = (origin, suffix = '', BRING_NOTICE) => worker.fetch(new Request(origin + '/v1/bring' + suffix), { BRING_NOTICE });
+  for (const origin of [old, fresh]) {
+    const r = await get(origin);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal(r.headers.get('cross-origin-opener-policy'), 'unsafe-none');
+    assert.equal(r.headers.has('cross-origin-embedder-policy'), false);
+    assert.ok((await r.text()).includes('data-peer="' + (origin === old ? fresh : old) + '"'));
+    assert.equal((await (await get(origin, '?settings')).json()).notice, false);
+    assert.equal((await (await get(origin, '?settings', 'true')).json()).notice, origin === old);
+  }
+  assert.equal((await get('https://deivox.win.example')).status, 404);
+});

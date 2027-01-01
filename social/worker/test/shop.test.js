@@ -15,7 +15,7 @@ async function shop(vars = {}) {
   const subs = new Map();
   const answers = { down: false };
   const w = world({
-    PAYMENTS_ENABLED: 'true', SELLER_NAME: 'Test Seller', SITE_URL: 'https://site.test', STRIPE_KEY: 'sk_live_ours', STRIPE_WEBHOOK_SECRET: SECRET,
+    PAYMENTS_ENABLED: 'true', SELLER_NAME: 'Test Seller', SITE_URL: 'https://deivox.win', STRIPE_KEY: 'sk_live_ours', STRIPE_WEBHOOK_SECRET: SECRET,
     STRIPE_FETCH: async (url, init) => {
       if (answers.down) return new Response('{}', { status: 500 });
       const path = url.replace('https://api.stripe.com', '');
@@ -97,7 +97,7 @@ test('paying from the app leads back into it, and into no other', async () => {
   assert.equal(headers.get('cache-control'), 'no-store');
   assert.match((await read(left.pathname + left.search)).text, /Nothing was charged/);
   // Another app's name is as good as none: it's the website then.
-  assert.equal((await go('com.other.app')).form.success_url.startsWith('https://site.test/shop?done='), true);
+  assert.equal((await go('com.other.app')).form.success_url.startsWith('https://deivox.win/shop?done='), true);
   for (const bad of [`/paid/${order}?app=com.other.app`, `/paid/${order}`, '/paid/x%22onload?app=com.deivox']) assert.equal((await read(bad)).status, 404, bad);
 });
 
@@ -106,7 +106,7 @@ test('credits: an order, a page to pay on, and the credits only when Stripe says
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_200' })).body.error, 'age');
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_9', ageOk: true })).body.error, 'bad_product');
   const { order, form } = await buy(a, 'credits_200');
-  assert.deepEqual([form.mode, form['line_items[0][price_data][unit_amount]'], form.client_reference_id, form.success_url], ['payment', '199', order, `https://site.test/shop?done=${order}`]);
+  assert.deepEqual([form.mode, form['line_items[0][price_data][unit_amount]'], form.client_reference_id, form.success_url], ['payment', '199', order, `https://deivox.win/shop?done=${order}`]);
   assert.equal(asked.at(-1).headers['idempotency-key'], order);
   assert.equal(credits(w, a), 0);
   assert.equal((await w.get(`/v1/shop/orders/${order}`, a)).body.order.paid, false);
@@ -345,7 +345,7 @@ test('a month for somebody else: paid once, no renewal, theirs at once, and gone
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'nobody_here' })).status, 404);
   const r = await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'friend' });
   const form = asked.at(-1).form, x = paidFor(r.body.order, 399);
-  assert.deepEqual([form.mode, form['line_items[0][price_data][product_data][name]'], form['line_items[0][price_data][recurring][interval]'], form.cancel_url], ['payment', 'A month of Deivox membership for @friend', undefined, 'https://site.test/u/friend']);
+  assert.deepEqual([form.mode, form['line_items[0][price_data][product_data][name]'], form['line_items[0][price_data][recurring][interval]'], form.cancel_url], ['payment', 'A month of Deivox membership for @friend', undefined, 'https://deivox.win/u/friend']);
   assert.equal(until(b), 0);
   assert.deepEqual([(await say('checkout.session.completed', x)).body.did, (await say('checkout.session.completed', x)).body.did], ['gift', 'again']);
   assert.deepEqual([until(b), until(a)], [w.now() + 30 * DAY, 0]);

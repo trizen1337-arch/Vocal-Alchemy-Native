@@ -37,6 +37,7 @@ export function asked(dir, ends) {
     for (const m of s.matchAll(/["'`]\/(?:v1|i|s)\//g)) {
       // A prefix that something is added to ('/v1/leagues/' + mode) gets an "x" of its own.
       const path = text(s, m.index).replace(/[?#].*$/, '').replace(/\/$/, '/x').replace(/\/xx+(?=\/|$)/g, '/x').replace(/(?<=[a-z])x$/, (m, at, all) => (/\/[a-z-]*[^/]x$/.test(all) ? '' : m));
+      if (path === "/v1/bring") continue; // Served entirely by the website Worker.
       if (/^\/(v1|i|s)\/[\w/.-]+$/.test(path)) found.set(FOR[path] ?? path, f);
     }
   }
