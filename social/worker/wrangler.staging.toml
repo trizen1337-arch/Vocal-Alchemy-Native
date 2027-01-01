@@ -10,6 +10,8 @@ TAKEDOWN_CONTACT = "deivox.mod@gmail.com" # stands on every legal page; sign-ups
 COPYRIGHT_AGENT = ""
 SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
 SITE_URL = "https://deivox-staging.risingsunresell.workers.dev" # where people come back to after paying
+MAIL_FROM = "hello@mail.deivox.win"    # docs/age-access/MAIL.md
+YOUNG_ACCOUNTS = "13_15,16_17"         # the teen setup, here only
 
 [observability]
 enabled = true
@@ -29,6 +31,11 @@ migrations_dir = "migrations"
 
 # No [ai]: Barvis is off here. Cloudflare's free daily allowance is one for the whole
 # account, and the live app's Barvis would be what goes short.
+
+# Mail to parents and the codes for joining by email. Here only, until the owner says so for the live server.
+[[send_email]]
+name = "MAIL"
+allowed_sender_addresses = ["hello@mail.deivox.win"]
 
 [triggers]
 crons = ["*/10 * * * *"]     # what has to go after a day or a month

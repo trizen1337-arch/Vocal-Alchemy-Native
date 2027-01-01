@@ -1,6 +1,6 @@
 # Sending Deivox's mail with Cloudflare
 
-Chosen by the owner on Jan 1, 2027. That was the choice of a way, not a yes to change DNS or switch anything on. The owner bought `deivox.win` at Cloudflare the same day. Step 1 is done, the rest isn't.
+Chosen by the owner on Jan 1, 2027. That was the choice of a way, not a yes to change DNS or switch anything on. The owner bought `deivox.win` at Cloudflare the same day. At 13:10 UTC they said yes to steps 2 and 3, the records and the test server. Step 4, live, isn't done and has no yes.
 
 The account's sending limits allowed any recipient on Jan 1, which fits the paid plan.
 
@@ -10,7 +10,9 @@ The account's sending limits allowed any recipient on Jan 1, which fits the paid
 
 `deivox.win`, bought at Cloudflare in the account Deivox runs in, so its DNS is there. It renews by itself. **The owner has to confirm Cloudflare's email within 14 days**, by Jan 15, or the address can be suspended.
 
-## 2. Let it send (needs a yes: it changes DNS)
+## 2. Let it send (done Jan 1, 13:11 UTC)
+
+Added, ready, and Email preview is off (read back). What was done:
 
 Use `mail.deivox.win`, not `deivox.win` itself. Mailboxes at `deivox.win` stay possible later.
 
@@ -29,9 +31,9 @@ Use `mail.deivox.win`, not `deivox.win` itself. Mailboxes at `deivox.win` stay p
 
 Cloudflare still keeps the recipient, the subject and the outcome, for 31 days by its metrics page. `/privacy` says so once mail is on.
 
-## 3. The test server first (needs a yes: it is a deploy)
+## 3. The test server first
 
-In `social/worker/wrangler.staging.toml`, not before step 2 is done:
+In `social/worker/wrangler.staging.toml`:
 
 ```toml
 # under [vars]
