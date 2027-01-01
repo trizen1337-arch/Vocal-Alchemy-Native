@@ -194,7 +194,7 @@ function RulesCard() {
   </dialog>`;
 }
 /** The code that brings an account back, shown once until it is written down. */
-const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/><${Push} text="Optional Android beta" look="quiet" onClick=${() => { session.keepRecovery(null); session.open('/beta'); }}/></div></div>`;
+const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/>${!session.me?.young && html`<${Push} text="Optional Android beta" look="quiet" onClick=${() => { session.keepRecovery(null); session.open('/beta'); }}/>`}</div></div>`;
 
 // Links inside open here, not as a new page.
 document.addEventListener('click', (e) => {

@@ -31,10 +31,9 @@ try {
   await join.tap(); await wrote.or(refused).first().waitFor();
   // Some states are closed to 13 to 15, and the machine this runs on may stand in one.
   if (!await wrote.count()) { say('at 14:', await refused.innerText()); await birthday(16); await join.tap(); await wrote.or(refused).first().waitFor(); if (!await wrote.count()) throw new Error(`at 16: ${await refused.innerText()}`); }
-  say('joined'); await shot(kid, 'code');
-  for (const b of await kid.getByRole('button').allInnerTexts()) say('button', b);
-  await kid.goto(`${SITE}/`);
-  await kid.getByLabel('Their email address').tap(); await kid.getByLabel('Their email address').fill('deivox.mod@gmail.com');
+  say('joined; the Android beta is offered:', await kid.getByRole('button', { name: 'Optional Android beta' }).count());
+  await kid.getByRole('button', { name: 'I have it somewhere safe', exact: true }).tap();
+  await shot(kid, 'ask'); await kid.getByLabel('Their email address').tap(); await kid.getByLabel('Their email address').fill('deivox.mod@gmail.com');
   await kid.getByRole('button', { name: 'Send it', exact: true }).tap();
   await kid.getByText('We wrote to your parent or guardian', { exact: true }).waitFor();
   say('the mail went out'); await shot(kid, 'waiting');
