@@ -1,0 +1,1002 @@
+{
+ "size": [
+  412,
+  868
+ ],
+ "lessons": [
+  {
+   "id": "1",
+   "title": "Get in",
+   "about": "Make your account. It is free.",
+   "steps": [
+    {
+     "id": "1-1",
+     "say": "Open the website, then tap Feed.",
+     "more": "deivox.risingsunresell.workers.dev",
+     "boxes": [
+      [
+       0,
+       808,
+       86,
+       60
+      ]
+     ]
+    },
+    {
+     "id": "1-2",
+     "say": "Fill in these boxes.",
+     "more": "The handle is your @name, with no spaces.",
+     "boxes": [
+      [
+       24,
+       350,
+       372,
+       398
+      ]
+     ]
+    },
+    {
+     "id": "1-3",
+     "say": "Add your birthday, then tap Join.",
+     "more": "Deivox is for 18 and up. No invite code? Leave it empty.",
+     "boxes": [
+      [
+       24,
+       380,
+       151,
+       48
+      ],
+      [
+       24,
+       443,
+       364,
+       52
+      ]
+     ]
+    },
+    {
+     "id": "1-4",
+     "say": "Save this code somewhere safe.",
+     "more": "It gets you back in if you forget your password.",
+     "boxes": [
+      [
+       24,
+       409,
+       364,
+       74
+      ],
+      [
+       24,
+       563,
+       364,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "1-5",
+     "say": "You're in! These buttons take you everywhere.",
+     "more": null,
+     "boxes": [
+      [
+       0,
+       808,
+       86,
+       60
+      ],
+      [
+       86,
+       808,
+       86,
+       60
+      ],
+      [
+       175,
+       792,
+       62,
+       62
+      ],
+      [
+       241,
+       808,
+       86,
+       60
+      ],
+      [
+       327,
+       808,
+       86,
+       60
+      ]
+     ],
+     "look": "map"
+    }
+   ]
+  },
+  {
+   "id": "2",
+   "title": "Make your first song",
+   "about": "Pick a beat, press the red button, sing or rap.",
+   "steps": [
+    {
+     "id": "2-1",
+     "say": "Tap the big + button.",
+     "more": null,
+     "boxes": [
+      [
+       175,
+       792,
+       62,
+       62
+      ]
+     ]
+    },
+    {
+     "id": "2-2",
+     "say": "Tap Find a beat.",
+     "more": "A beat is the music you sing or rap over.",
+     "boxes": [
+      [
+       146,
+       321,
+       120,
+       128
+      ]
+     ]
+    },
+    {
+     "id": "2-3",
+     "say": "Tap play to hear a beat. Like it? Tap its name.",
+     "more": null,
+     "boxes": [
+      [
+       348,
+       298,
+       44,
+       44
+      ],
+      [
+       20,
+       290,
+       322,
+       60
+      ]
+     ]
+    },
+    {
+     "id": "2-4",
+     "say": "Tap Record on it.",
+     "more": "If your phone asks to use the microphone, say yes.",
+     "boxes": [
+      [
+       76,
+       555,
+       320,
+       50
+      ]
+     ]
+    },
+    {
+     "id": "2-5",
+     "say": "Headphones on. Tap the red button.",
+     "more": null,
+     "boxes": [
+      [
+       170,
+       793,
+       72,
+       72
+      ]
+     ]
+    },
+    {
+     "id": "2-6",
+     "say": "Tap Record and go!",
+     "more": "The beat starts. Everything you sing or say is recorded.",
+     "boxes": [
+      [
+       63,
+       495,
+       286,
+       56
+      ]
+     ]
+    },
+    {
+     "id": "2-7",
+     "say": "Done? Tap the red button again.",
+     "more": null,
+     "boxes": [
+      [
+       170,
+       793,
+       72,
+       72
+      ]
+     ]
+    },
+    {
+     "id": "2-8",
+     "say": "Go back to the start, then press play.",
+     "more": "Not happy? Retake records it again right away.",
+     "boxes": [
+      [
+       119,
+       805,
+       48,
+       48
+      ],
+      [
+       245,
+       805,
+       48,
+       48
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "3",
+   "title": "Make your voice sound good",
+   "about": "You are still in your song. Nothing here can break it.",
+   "steps": [
+    {
+     "id": "3-1",
+     "say": "Tap Effects.",
+     "more": null,
+     "boxes": [
+      [
+       144,
+       737,
+       64,
+       54
+      ]
+     ]
+    },
+    {
+     "id": "3-2",
+     "say": "Tap a name to try that sound.",
+     "more": "Press play to listen. Slide sideways for more.",
+     "boxes": [
+      [
+       8,
+       196,
+       340,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "3-3",
+     "say": "A bit off key? Tap Tune.",
+     "more": null,
+     "boxes": [
+      [
+       76,
+       737,
+       64,
+       54
+      ]
+     ]
+    },
+    {
+     "id": "3-4",
+     "say": "Turn this on.",
+     "more": "It pulls your voice onto the right notes.",
+     "boxes": [
+      [
+       332,
+       272,
+       60,
+       34
+      ]
+     ]
+    },
+    {
+     "id": "3-5",
+     "say": "Too loud or too quiet? Tap the sliders.",
+     "more": null,
+     "boxes": [
+      [
+       6,
+       805,
+       48,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "3-6",
+     "say": "Tap Mix for me.",
+     "more": "Deivox sets how loud everything is.",
+     "boxes": [
+      [
+       8,
+       632,
+       396,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "3-7",
+     "say": "Tap Keep it.",
+     "more": null,
+     "boxes": [
+      [
+       16,
+       810,
+       380,
+       48
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "4",
+   "title": "Put your song out",
+   "about": "Name it, post it, send it to your friends.",
+   "steps": [
+    {
+     "id": "4-1",
+     "say": "Tap the arrow at the top.",
+     "more": null,
+     "boxes": [
+      [
+       324,
+       4,
+       48,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "4-2",
+     "say": "Tap Post to Deivox.",
+     "more": null,
+     "boxes": [
+      [
+       110,
+       56,
+       256,
+       46
+      ]
+     ]
+    },
+    {
+     "id": "4-3",
+     "say": "Give it a name, then tap Post it.",
+     "more": "Everything else here can wait.",
+     "boxes": [
+      [
+       16,
+       252,
+       388,
+       47
+      ],
+      [
+       16,
+       785,
+       380,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "4-4",
+     "say": "First time? Read the house rules, then accept.",
+     "more": null,
+     "boxes": [
+      [
+       38,
+       440,
+       336,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "4-5",
+     "say": "It's up! Now tap Share.",
+     "more": "Judges score it without knowing it is yours.",
+     "boxes": [
+      [
+       364,
+       6,
+       44,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "4-6",
+     "say": "Tap Send a link and text it to your friends.",
+     "more": "They can listen without an account.",
+     "boxes": [
+      [
+       0,
+       708,
+       412,
+       73
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "5",
+   "title": "Find songs and people",
+   "about": "Hear what others make, and follow who you like.",
+   "steps": [
+    {
+     "id": "5-1",
+     "say": "Tap Discover.",
+     "more": null,
+     "boxes": [
+      [
+       241,
+       808,
+       86,
+       60
+      ]
+     ]
+    },
+    {
+     "id": "5-2",
+     "say": "Just want to listen? Tap play on the radio.",
+     "more": "It is free, with no ads.",
+     "boxes": [
+      [
+       27,
+       87,
+       54,
+       54
+      ]
+     ]
+    },
+    {
+     "id": "5-3",
+     "say": "Looking for someone? Type a name, then tap it.",
+     "more": "It finds songs and beats too.",
+     "boxes": [
+      [
+       48,
+       7,
+       308,
+       47
+      ],
+      [
+       12,
+       167,
+       388,
+       60
+      ]
+     ]
+    },
+    {
+     "id": "5-4",
+     "say": "Tap Follow to keep up with them.",
+     "more": "Their new songs show up in your Feed, under Following.",
+     "boxes": [
+      [
+       327,
+       242,
+       69,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "5-5",
+     "say": "Back in your Feed, tap the thumb on songs you like.",
+     "more": "Tap Comment further down to say why.",
+     "boxes": [
+      [
+       10,
+       661,
+       40,
+       40
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "6",
+   "title": "Judge songs, get judged",
+   "about": "Score a song for someone. Then someone scores yours.",
+   "steps": [
+    {
+     "id": "6-1",
+     "say": "Tap Judge now.",
+     "more": "It is at the top of your Feed.",
+     "boxes": [
+      [
+       12,
+       9,
+       119,
+       38
+      ]
+     ]
+    },
+    {
+     "id": "6-2",
+     "say": "Tap Go. A song starts to play.",
+     "more": "You are not told whose it is, so it stays fair.",
+     "boxes": [
+      [
+       134,
+       212,
+       144,
+       144
+      ]
+     ]
+    },
+    {
+     "id": "6-3",
+     "say": "Slide these three to score it.",
+     "more": "Bars: the words. Delivery: the voice. Impression: does it stick with you?",
+     "boxes": [
+      [
+       12,
+       356,
+       388,
+       210
+      ]
+     ]
+    },
+    {
+     "id": "6-4",
+     "say": "Say what works and what could be better.",
+     "more": "Name a part, like the hook or the voice.",
+     "boxes": [
+      [
+       20,
+       557,
+       372,
+       84
+      ]
+     ]
+    },
+    {
+     "id": "6-5",
+     "say": "Keep listening until this turns gold. Then tap it.",
+     "more": null,
+     "boxes": [
+      [
+       20,
+       806,
+       372,
+       52
+      ]
+     ]
+    },
+    {
+     "id": "6-6",
+     "say": "Now you see whose song it was.",
+     "more": "Helpful words earn credits. Credits get your own song heard.",
+     "boxes": [
+      [
+       50,
+       74,
+       312,
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "7",
+   "title": "Make a beat the easy way",
+   "about": "No skills needed. Deivox makes it, you pick.",
+   "steps": [
+    {
+     "id": "7-1",
+     "say": "Tap the big + button.",
+     "more": null,
+     "boxes": [
+      [
+       175,
+       792,
+       62,
+       62
+      ]
+     ]
+    },
+    {
+     "id": "7-2",
+     "say": "Tap Make a beat.",
+     "more": null,
+     "boxes": [
+      [
+       0,
+       461,
+       412,
+       55
+      ]
+     ]
+    },
+    {
+     "id": "7-3",
+     "say": "Pick a style. The beat plays by itself.",
+     "more": "Slide sideways for more: R&B, rock, country and others.",
+     "boxes": [
+      [
+       14,
+       53,
+       384,
+       40
+      ]
+     ]
+    },
+    {
+     "id": "7-4",
+     "say": "Not feeling it? Tap Another.",
+     "more": null,
+     "boxes": [
+      [
+       16,
+       417,
+       186,
+       76
+      ]
+     ]
+    },
+    {
+     "id": "7-5",
+     "say": "Love it? Tap Open in the studio.",
+     "more": null,
+     "boxes": [
+      [
+       210,
+       804,
+       186,
+       52
+      ]
+     ]
+    },
+    {
+     "id": "7-6",
+     "say": "Add your voice: tap the red button, then Record.",
+     "more": "It gets its own line under the beat. Then do lessons 3 and 4.",
+     "boxes": [
+      [
+       170,
+       793,
+       72,
+       72
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "8",
+   "title": "Build your own drums",
+   "about": "Put every hit where you want it.",
+   "steps": [
+    {
+     "id": "8-1",
+     "say": "Tap Studio, then + New song.",
+     "more": null,
+     "boxes": [
+      [
+       86,
+       808,
+       86,
+       60
+      ],
+      [
+       211,
+       744,
+       185,
+       52
+      ]
+     ]
+    },
+    {
+     "id": "8-2",
+     "say": "Tap Blank project.",
+     "more": null,
+     "boxes": [
+      [
+       136,
+       642,
+       256,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "8-3",
+     "say": "Tap the four squares.",
+     "more": null,
+     "boxes": [
+      [
+       156,
+       4,
+       46,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "8-4",
+     "say": "Tap + Beat track.",
+     "more": null,
+     "boxes": [
+      [
+       134,
+       310,
+       144,
+       52
+      ]
+     ]
+    },
+    {
+     "id": "8-5",
+     "say": "Tap a box. The sound plays at that moment.",
+     "more": "Each row is one sound. Left to right is time.",
+     "boxes": [
+      [
+       7,
+       184,
+       398,
+       42
+      ]
+     ]
+    },
+    {
+     "id": "8-6",
+     "say": "Tap the green play button to hear it.",
+     "more": null,
+     "boxes": [
+      [
+       354,
+       112,
+       50,
+       42
+      ]
+     ]
+    },
+    {
+     "id": "8-7",
+     "say": "Tap Place four times.",
+     "more": "Now your drums play four times in a row in your song.",
+     "boxes": [
+      [
+       8,
+       681,
+       396,
+       42
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "9",
+   "title": "Add a melody by hand",
+   "about": "You are still in the song from lesson 8.",
+   "steps": [
+    {
+     "id": "9-1",
+     "say": "Tap the little + next to Beats 1.",
+     "more": null,
+     "boxes": [
+      [
+       87,
+       60,
+       44,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "9-2",
+     "say": "Tap Instrument.",
+     "more": null,
+     "boxes": [
+      [
+       92,
+       163,
+       270,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "9-3",
+     "say": "Pick a sound, then tap the X.",
+     "more": null,
+     "boxes": [
+      [
+       8,
+       396,
+       396,
+       42
+      ],
+      [
+       364,
+       60,
+       44,
+       44
+      ]
+     ]
+    },
+    {
+     "id": "9-4",
+     "say": "Tap Notes.",
+     "more": null,
+     "boxes": [
+      [
+       333,
+       64,
+       70,
+       36
+      ]
+     ]
+    },
+    {
+     "id": "9-5",
+     "say": "Tap Draw notes.",
+     "more": null,
+     "boxes": [
+      [
+       143,
+       458,
+       124,
+       56
+      ]
+     ]
+    },
+    {
+     "id": "9-6",
+     "say": "Tap the grid to place notes.",
+     "more": "Higher up sounds higher. Left to right is time.",
+     "boxes": [
+      [
+       50,
+       238,
+       354,
+       490
+      ]
+     ]
+    },
+    {
+     "id": "9-7",
+     "say": "Tap the green play button to hear it.",
+     "more": null,
+     "boxes": [
+      [
+       350,
+       112,
+       46,
+       42
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "title": "Coming from BandLab?",
+   "about": "You know most of this already. Here is where it sits.",
+   "steps": [
+    {
+     "id": "10-1",
+     "say": "Your Library is the Studio tab.",
+     "more": "Tap a song to open it.",
+     "boxes": [
+      [
+       86,
+       808,
+       86,
+       60
+      ],
+      [
+       14,
+       208,
+       384,
+       62
+      ]
+     ]
+    },
+    {
+     "id": "10-2",
+     "say": "Add Track is this +.",
+     "more": null,
+     "boxes": [
+      [
+       8,
+       511,
+       50,
+       50
+      ]
+     ]
+    },
+    {
+     "id": "10-3",
+     "say": "Voice, instruments, drums, sampler: all here.",
+     "more": null,
+     "boxes": [
+      [
+       10,
+       346,
+       392,
+       374
+      ]
+     ]
+    },
+    {
+     "id": "10-4",
+     "say": "Bring a BandLab song over with Import.",
+     "more": "Save its tracks as WAV in BandLab first.",
+     "boxes": [
+      [
+       18,
+       736,
+       184,
+       116
+      ]
+     ]
+    },
+    {
+     "id": "10-5",
+     "say": "AutoPitch is called Tune.",
+     "more": null,
+     "boxes": [
+      [
+       97,
+       737,
+       88,
+       54
+      ]
+     ]
+    },
+    {
+     "id": "10-6",
+     "say": "Effects and presets are here.",
+     "more": null,
+     "boxes": [
+      [
+       188,
+       737,
+       88,
+       54
+      ]
+     ]
+    },
+    {
+     "id": "10-7",
+     "say": "Mix View is the sliders.",
+     "more": "Mastering is in there too.",
+     "boxes": [
+      [
+       6,
+       805,
+       48,
+       48
+      ]
+     ]
+    },
+    {
+     "id": "10-8",
+     "say": "Done? The arrow posts it or saves it as a file.",
+     "more": null,
+     "boxes": [
+      [
+       324,
+       4,
+       48,
+       48
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

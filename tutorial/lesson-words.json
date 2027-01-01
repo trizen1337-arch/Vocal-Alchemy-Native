@@ -1,0 +1,322 @@
+[
+ {
+  "lesson": "Get in",
+  "about": "Make your account. It is free.",
+  "steps": [
+   {
+    "say": "Open the website, then tap Feed.",
+    "more": "deivox.risingsunresell.workers.dev"
+   },
+   {
+    "say": "Fill in these boxes.",
+    "more": "The handle is your @name, with no spaces."
+   },
+   {
+    "say": "Add your birthday, then tap Join.",
+    "more": "Deivox is for 18 and up. No invite code? Leave it empty."
+   },
+   {
+    "say": "Save this code somewhere safe.",
+    "more": "It gets you back in if you forget your password."
+   },
+   {
+    "say": "You're in! These buttons take you everywhere.",
+    "more": null
+   }
+  ]
+ },
+ {
+  "lesson": "Make your first song",
+  "about": "Pick a beat, press the red button, sing or rap.",
+  "steps": [
+   {
+    "say": "Tap the big + button.",
+    "more": null
+   },
+   {
+    "say": "Tap Find a beat.",
+    "more": "A beat is the music you sing or rap over."
+   },
+   {
+    "say": "Tap play to hear a beat. Like it? Tap its name.",
+    "more": null
+   },
+   {
+    "say": "Tap Record on it.",
+    "more": "If your phone asks to use the microphone, say yes."
+   },
+   {
+    "say": "Headphones on. Tap the red button.",
+    "more": null
+   },
+   {
+    "say": "Tap Record and go!",
+    "more": "The beat starts. Everything you sing or say is recorded."
+   },
+   {
+    "say": "Done? Tap the red button again.",
+    "more": null
+   },
+   {
+    "say": "Go back to the start, then press play.",
+    "more": "Not happy? Retake records it again right away."
+   }
+  ]
+ },
+ {
+  "lesson": "Make your voice sound good",
+  "about": "You are still in your song. Nothing here can break it.",
+  "steps": [
+   {
+    "say": "Tap Effects.",
+    "more": null
+   },
+   {
+    "say": "Tap a name to try that sound.",
+    "more": "Press play to listen. Slide sideways for more."
+   },
+   {
+    "say": "A bit off key? Tap Tune.",
+    "more": null
+   },
+   {
+    "say": "Turn this on.",
+    "more": "It pulls your voice onto the right notes."
+   },
+   {
+    "say": "Too loud or too quiet? Tap the sliders.",
+    "more": null
+   },
+   {
+    "say": "Tap Mix for me.",
+    "more": "Deivox sets how loud everything is."
+   },
+   {
+    "say": "Tap Keep it.",
+    "more": null
+   }
+  ]
+ },
+ {
+  "lesson": "Put your song out",
+  "about": "Name it, post it, send it to your friends.",
+  "steps": [
+   {
+    "say": "Tap the arrow at the top.",
+    "more": null
+   },
+   {
+    "say": "Tap Post to Deivox.",
+    "more": null
+   },
+   {
+    "say": "Give it a name, then tap Post it.",
+    "more": "Everything else here can wait."
+   },
+   {
+    "say": "First time? Read the house rules, then accept.",
+    "more": null
+   },
+   {
+    "say": "It's up! Now tap Share.",
+    "more": "Judges score it without knowing it is yours."
+   },
+   {
+    "say": "Tap Send a link and text it to your friends.",
+    "more": "They can listen without an account."
+   }
+  ]
+ },
+ {
+  "lesson": "Find songs and people",
+  "about": "Hear what others make, and follow who you like.",
+  "steps": [
+   {
+    "say": "Tap Discover.",
+    "more": null
+   },
+   {
+    "say": "Just want to listen? Tap play on the radio.",
+    "more": "It is free, with no ads."
+   },
+   {
+    "say": "Looking for someone? Type a name, then tap it.",
+    "more": "It finds songs and beats too."
+   },
+   {
+    "say": "Tap Follow to keep up with them.",
+    "more": "Their new songs show up in your Feed, under Following."
+   },
+   {
+    "say": "Back in your Feed, tap the thumb on songs you like.",
+    "more": "Tap Comment further down to say why."
+   }
+  ]
+ },
+ {
+  "lesson": "Judge songs, get judged",
+  "about": "Score a song for someone. Then someone scores yours.",
+  "steps": [
+   {
+    "say": "Tap Judge now.",
+    "more": "It is at the top of your Feed."
+   },
+   {
+    "say": "Tap Go. A song starts to play.",
+    "more": "You are not told whose it is, so it stays fair."
+   },
+   {
+    "say": "Slide these three to score it.",
+    "more": "Bars: the words. Delivery: the voice. Impression: does it stick with you?"
+   },
+   {
+    "say": "Say what works and what could be better.",
+    "more": "Name a part, like the hook or the voice."
+   },
+   {
+    "say": "Keep listening until this turns gold. Then tap it.",
+    "more": null
+   },
+   {
+    "say": "Now you see whose song it was.",
+    "more": "Helpful words earn credits. Credits get your own song heard."
+   }
+  ]
+ },
+ {
+  "lesson": "Make a beat the easy way",
+  "about": "No skills needed. Deivox makes it, you pick.",
+  "steps": [
+   {
+    "say": "Tap the big + button.",
+    "more": null
+   },
+   {
+    "say": "Tap Make a beat.",
+    "more": null
+   },
+   {
+    "say": "Pick a style. The beat plays by itself.",
+    "more": "Slide sideways for more: R&B, rock, country and others."
+   },
+   {
+    "say": "Not feeling it? Tap Another.",
+    "more": null
+   },
+   {
+    "say": "Love it? Tap Open in the studio.",
+    "more": null
+   },
+   {
+    "say": "Add your voice: tap the red button, then Record.",
+    "more": "It gets its own line under the beat. Then do lessons 3 and 4."
+   }
+  ]
+ },
+ {
+  "lesson": "Build your own drums",
+  "about": "Put every hit where you want it.",
+  "steps": [
+   {
+    "say": "Tap Studio, then + New song.",
+    "more": null
+   },
+   {
+    "say": "Tap Blank project.",
+    "more": null
+   },
+   {
+    "say": "Tap the four squares.",
+    "more": null
+   },
+   {
+    "say": "Tap + Beat track.",
+    "more": null
+   },
+   {
+    "say": "Tap a box. The sound plays at that moment.",
+    "more": "Each row is one sound. Left to right is time."
+   },
+   {
+    "say": "Tap the green play button to hear it.",
+    "more": null
+   },
+   {
+    "say": "Tap Place four times.",
+    "more": "Now your drums play four times in a row in your song."
+   }
+  ]
+ },
+ {
+  "lesson": "Add a melody by hand",
+  "about": "You are still in the song from lesson 8.",
+  "steps": [
+   {
+    "say": "Tap the little + next to Beats 1.",
+    "more": null
+   },
+   {
+    "say": "Tap Instrument.",
+    "more": null
+   },
+   {
+    "say": "Pick a sound, then tap the X.",
+    "more": null
+   },
+   {
+    "say": "Tap Notes.",
+    "more": null
+   },
+   {
+    "say": "Tap Draw notes.",
+    "more": null
+   },
+   {
+    "say": "Tap the grid to place notes.",
+    "more": "Higher up sounds higher. Left to right is time."
+   },
+   {
+    "say": "Tap the green play button to hear it.",
+    "more": null
+   }
+  ]
+ },
+ {
+  "lesson": "Coming from BandLab?",
+  "about": "You know most of this already. Here is where it sits.",
+  "steps": [
+   {
+    "say": "Your Library is the Studio tab.",
+    "more": "Tap a song to open it."
+   },
+   {
+    "say": "Add Track is this +.",
+    "more": null
+   },
+   {
+    "say": "Voice, instruments, drums, sampler: all here.",
+    "more": null
+   },
+   {
+    "say": "Bring a BandLab song over with Import.",
+    "more": "Save its tracks as WAV in BandLab first."
+   },
+   {
+    "say": "AutoPitch is called Tune.",
+    "more": null
+   },
+   {
+    "say": "Effects and presets are here.",
+    "more": null
+   },
+   {
+    "say": "Mix View is the sliders.",
+    "more": "Mastering is in there too."
+   },
+   {
+    "say": "Done? The arrow posts it or saves it as a file.",
+    "more": null
+   }
+  ]
+ }
+]
