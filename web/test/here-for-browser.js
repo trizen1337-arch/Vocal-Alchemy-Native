@@ -31,6 +31,7 @@ try {
   const mode = () => page.getByRole('switch', { name: /Listener mode/ });
 
   await page.goto(town.url + '/account');
+  await page.getByRole('button', { name: 'Create a username-based account' }).click();
   assert.equal(await page.getByRole('radio', { name: 'Both' }).getAttribute('aria-checked'), 'true');
   await page.getByLabel('Artist name').waitFor();
   await page.getByRole('radio', { name: 'Listener' }).click();

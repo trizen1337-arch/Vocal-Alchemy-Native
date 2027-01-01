@@ -5,6 +5,7 @@ import { openEnrollmentSql, referralEligible, referralEnabled } from './enrollme
 import { publicOrigin } from './publicLinks.js';
 import { RULES } from './rules.js';
 import { logged } from './team.js';
+import { mailOn } from './youngMail.js';
 import { body, DAY, dayOf, fail, flag, newId, now, privateJson } from './util.js';
 
 const defaults = (env) => ({ open: flag(env, 'OPEN_SIGNUPS'), generate: false, rewards: false, suspended: false,
@@ -12,7 +13,7 @@ const defaults = (env) => ({ open: flag(env, 'OPEN_SIGNUPS'), generate: false, r
 
 export async function availability(request, env) {
   const p = await env.DB.prepare(`SELECT ${openEnrollmentSql(env)} open, ${referralEnabled} referrals`).first();
-  return privateJson({ open: !!p.open, referrals: !!p.referrals });
+  return privateJson({ open: !!p.open, referrals: !!p.referrals, email: mailOn(env) });
 }
 
 async function policy(env) {

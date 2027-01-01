@@ -24,7 +24,6 @@ try {
     return route.fulfill({ json: { signupRequired: true } });
   });
   await page.goto(town.url + '/account');
-  await button('I have an account').click();
   await button('Continue with Google').click();
   const link = page.getByRole('link', { name: 'Open Google' });
   assert.equal(await link.getAttribute('target'), '_blank');
@@ -37,8 +36,7 @@ try {
   assert.equal(await button('Cancel Google sign-in').count(), 0);
   await button('Continue with Google').click();
   await button('Finish Google sign-in').click();
-  await page.getByText(/Choose Join/).waitFor();
-  await button('Join instead').click();
+  await page.getByText(/One more step/).waitFor();
   // The account chosen at Google goes along to joining: nobody has to choose it twice.
   await button('Finish Google sign-in').waitFor();
   assert.equal(await link.count(), 1);

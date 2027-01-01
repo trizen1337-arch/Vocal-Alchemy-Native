@@ -456,8 +456,9 @@ class Session extends Store {
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
-  async signup({ handle, name, invite, referral, password, dateOfBirth, hereFor }) {
-    const result = await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, referralCode: referral, dateOfBirth, hereFor, key: await passwordKey(handle, password), device: device() });
+  async signup({ handle, name, invite, referral, password, dateOfBirth, hereFor, email, emailCode }) {
+    const result = await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, referralCode: referral, dateOfBirth, hereFor, key: await passwordKey(handle, password), device: device(),
+      ...(email && { email, emailCode, emailKey: await emailPasswordKey(email, password) }) });
     if (result.user && result.recoveryCode) keep.set('grown', true);
     this.arrive(result);
   }
