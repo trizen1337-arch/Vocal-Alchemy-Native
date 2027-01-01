@@ -1,15 +1,15 @@
 {
-  "tag": "deivox-v0.1.0-beta.7",
-  "title": "Deivox beta 7",
-  "commit": "37ab18934963a4577b2630febb9f2f671baefa28",
-  "android_code": "33",
-  "android": "53080442834",
-  "windows": "53080442647",
+  "tag": "deivox-v0.1.0-beta.8",
+  "title": "Deivox beta 8",
+  "commit": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+  "android_code": "34",
+  "android": "53097905492",
+  "windows": "53097905545",
   "checks": [
-    "53080442683",
-    "53080442834",
-    "53080442647",
-    "53080442841"
+    "53097905493",
+    "53097905492",
+    "53097905545",
+    "53097905468"
   ],
   "notes": "release/notes.md",
   "made_by": ".github/workflows/draft-release.yml"
