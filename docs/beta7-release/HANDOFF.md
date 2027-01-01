@@ -19,7 +19,7 @@ Release commit `37ab18934963a4577b2630febb9f2f671baefa28` (version 0.1.0-beta.7,
 2. Website Worker: `hosted.js` and `worker.js` from the same `server.json`, `SITE` = the new site. The copy takes about ten minutes; the page changes only when all of it is there. Start it ten to twelve minutes before the hour.
 3. **The owner presses Publish** on the draft release `deivox-v0.1.0-beta.7` on GitHub. A session can't.
 4. Check both files signed out, then write `app/get.json` and `app/get-windows.json` (below). The APK is brought over within two minutes.
-5. News post: the owner's own words, by the main chat.
+5. **The owner** puts up the New Year's post in News, once /get gives Beta 7.
 6. **The owner**: Me > The team > Tell people of a new version, code 33, name Beta 7, link https://deivox.risingsunresell.workers.dev/get
 7. Google Play: `GOOGLE-PLAY.md` beside this page.
 
@@ -30,3 +30,18 @@ Release commit `37ab18934963a4577b2630febb9f2f671baefa28` (version 0.1.0-beta.7,
 - Live accounts whose age band says under 18: **none** (January 1, 03:09 UTC, numbers only), no age signals and no parents' links. So closing such accounts, which this server does, touches nobody.
 
 ## State
+- [x] CI on 37ab1893, all green: server 53080442841, website, Safari's engine and Windows 53080442647, signed APK and AAB with all JVM tests 53080442834, emulator and preview 53080442683.
+- [x] Site built: cea6c38f9ea783fdbc540c7e619b10f180c48e0a (417 files, `claude/deivox-web-site`).
+- [x] Rehearsed on the test server (04:13 UTC): the site copied whole, server and website Worker put up from its `server.json`, pages and /v1/health answer, back to the old server version and forward again. The test server now runs Beta 7.
+- [x] Draft release `deivox-v0.1.0-beta.7` (run 53086603391), not public:
+  - APK `0ac22409419b78408dccfd411abfd85be628a73cffe8692b2578ffa7646dd876`, 104,905,508 bytes, `com.deivox` 33, signed C1:85:F7...
+  - Windows `5f2360b79bdf00cd5ed2267c3fd22e3d8543378914f385b61ee35f28835e926b`, 202,991,303 bytes, **not signed**.
+- [ ] Live.
+
+`app/get.json`
+
+    {"name":"Beta 7","version":"0.1.0-beta.7","file":"Deivox-beta-7.apk","from":"https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.7/Deivox-0.1.0-beta.7.apk","bytes":104905508,"sha256":"0ac22409419b78408dccfd411abfd85be628a73cffe8692b2578ffa7646dd876"}
+
+`app/get-windows.json`
+
+    {"name":"Beta 7","arch":"x64","file":"Deivox-Windows-x64.exe","from":"https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.7/Deivox-Windows-x64.exe","bytes":202991303,"sha256":"5f2360b79bdf00cd5ed2267c3fd22e3d8543378914f385b61ee35f28835e926b","checksumFile":"SHA256SUMS","signed":false}
