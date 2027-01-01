@@ -325,6 +325,14 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('Tap Apply.', 'Now post it, or save it as a file with the arrow at the top.', [16, 810, 380, 46], { after: 2500 });
     await peek('m-end');
   },
+  /** The lessons inside Deivox themselves (branch claude/deivox-web-lessons), over the real studio. */
+  async panel() {
+    await page.evaluate(() => localStorage.setItem('dvx.lessons', 'true')); await home(); await nav.studio.click(); await ready(); await wait(1500); await peek('p-first');
+    await tap(206, 650, 2500); await peek('p-list'); console.log('AT', page.url());
+    await vis(page.locator('.lessonrow').nth(12)).click(); await wait(2500); await peek('p-lesson'); await btn('Next').click(); await wait(1200); await peek('p-next');
+    await page.goBack(); await wait(900); await page.goBack(); await wait(1500); await peek('p-back'); console.log('AT', page.url());
+    await take(); await tap(388, 28); await peek('p-menu'); await tap(250, 498, 2000); console.log('AT', page.url()); await peek('p-from-song'); await page.goBack(); await wait(1500); console.log('AT', page.url()); await peek('p-song-again');
+  },
   async bandlab() {
     lesson('10', 'Coming from BandLab?', 'You know most of this already. Here is where it sits.');
     await home(); await nav.studio.click(); await ready(); await wait(800);

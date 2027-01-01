@@ -1,14 +1,8 @@
 [
 {
 "script": "tour",
-"ref": "2b04ec193bc8ff0ef95b1a1b777a36255a6fe054",
-"dpr": "3",
-"parts": "chop"
-},
-{
-"script": "tour",
-"ref": "2b04ec193bc8ff0ef95b1a1b777a36255a6fe054",
-"dpr": "3",
-"parts": "song,voice,post"
+"ref": "7877d84a7df1a41085b816be0695868e4bc54267",
+"dpr": "1",
+"parts": "panel"
 }
 ]
