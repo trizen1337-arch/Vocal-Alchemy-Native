@@ -1,7 +1,7 @@
 name: Youth screens (isolated)
 on:
   push:
-    branches: ['codex/youth-family-screens']
+    branches: ['codex/youth-family-screens', 'claude/beta7-ages']
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
         with: { node-version: '22' }
       - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin
       - run: tools/fetch_test_runtime.sh
-      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.YoungAccessTest' --tests 'org.paw.app.social.StoreAgeTest'
+      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.YoungAccessTest' --tests 'org.paw.app.social.StoreAgeTest' --tests 'org.paw.app.snap.PlayAgeTest'
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 12
