@@ -411,6 +411,7 @@ private fun Studio() {
                 onRename = { entry, newName -> store.rename(entry.dir, newName).also { entries = store.list() } },
                 onDelete = { entry, keepTakes -> store.delete(entry.dir, keepTakes); entries = store.list() },
                 onMakeBeat = { openBeats() },
+                onFindBeat = { page.findBeat() },
                 onOpenSettings = { nav = Nav.Options(fromSong = false) },
                 leftBehind = emptyList(),
                 rescue = rescue,
@@ -527,7 +528,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     web.page = page
     host.onSoundTaken = { web.onSoundTaken?.invoke() }
     host.onMicTaken = { web.onMicTaken?.invoke() }
-    web.fetchResources(base, listOf(R.drawable.deivox_mark, R.drawable.deivox_lockup))
+    web.fetchResources(base, listOf(R.drawable.deivox_mark))
     // The list reads the songs' small files; their sound waits until one opens.
     waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") }))
     waitFor(web.store.needAll("/data", { _: String -> true }))

@@ -664,6 +664,7 @@ class MainActivity : ComponentActivity() {
                             entries = store.list()
                         },
                         onMakeBeat = { openBeats() },
+                        onFindBeat = { social.open(org.paw.app.social.Route.Beats()) },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
                         leftBehind = if (rescueLater) emptyList() else leftBehind,
                         oldApp = oldApp,

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -78,13 +77,16 @@ fun ProjectListScreen(
     onOpenFile: () -> Unit = {},
     /** Pick a style and hear a whole beat; null where there is none. */
     onMakeBeat: (() -> Unit)? = null,
+    /** Deivox's own beats, for whoever is signed in; null where they can't be opened. */
+    onFindBeat: (() -> Unit)? = null,
     library: StudioLibraryState? = null,
 ) {
     var filter by remember { mutableStateOf(StudioLibraryFilter.All) }
     val rows = remember(entries, library?.localLinks, library?.projects, filter) {
         studioLibraryRows(entries, library?.localLinks.orEmpty(), library?.projects.orEmpty(), filter)
     }
-    val empty = !loading && entries.isEmpty() && library == null
+    // Nothing here and nothing shared: there is no list to show, only ways to begin. One song and it is the list again.
+    val empty = !loading && entries.isEmpty() && library?.projects.isNullOrEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         val compact = maxWidth < COMPACT_WIDTH
         Column(
@@ -114,7 +116,7 @@ fun ProjectListScreen(
                 VSpace(12.dp)
             }
 
-            if (library != null) {
+            if (library != null && !empty) {
                 Text("Studio Library", style = TitleStyle.copy(fontSize = 20.sp))
                 VSpace(8.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -135,7 +137,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Getting your songs…", style = DimStyle)
-                empty -> FirstRun(onCreate, onCreateVocal, onOpenFile, onMakeBeat, Modifier.weight(1f).fillMaxWidth(), compact)
+                empty -> StartHere(onCreate, onCreateVocal, onOpenFile, onMakeBeat, onFindBeat.takeIf { library?.signedIn == true }, library, Modifier.weight(1f).fillMaxWidth())
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -179,30 +181,6 @@ fun ProjectListScreen(
                 }
             }
         }
-    }
-}
-
-/** No songs yet: an empty arrangement and the one thing to do about it. */
-@Composable
-private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile: () -> Unit, onMakeBeat: (() -> Unit)?, modifier: Modifier, compact: Boolean) {
-    Column(
-        modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(
-            painterResource(R.drawable.deivox_lockup),
-            contentDescription = "Deivox",
-            modifier = Modifier.width(if (compact) 300.dp else 220.dp),
-            contentScale = ContentScale.FillWidth,
-        )
-        VSpace(24.dp)
-        Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
-        VSpace(20.dp)
-        NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile)
-        onMakeBeat?.let { VSpace(12.dp); MakeBeatButton(it) }
-        // Keeps the group a little above centre, where the eye lands.
-        VSpace(if (compact) 28.dp else 8.dp)
     }
 }
 

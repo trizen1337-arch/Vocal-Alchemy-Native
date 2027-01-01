@@ -79,6 +79,8 @@ export const page = {
       document.removeEventListener('visibilitychange', refresh);
     };
   },
+  /** From the empty studio: the beats, to pick one and record on it. */
+  findBeat: () => { if (!session.me?.young) session.go('/beats'); },
   libraryStart: () => { if (!session.me?.young) session.go('/collab/new'); },
   libraryDetails: id => { if (!session.me?.young) session.go('/collab/' + encodeURIComponent(id)); },
   stopPlaying: () => player.stop(),

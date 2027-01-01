@@ -183,7 +183,7 @@ class ListSnapshots : SnapshotBase() {
         var selected = false
         content {
             ProjectListScreen(
-                entries = emptyList(), onOpen = {}, onCreate = {},
+                entries = listOf(ProjectStore.Entry("Demo Song", File("/x/Demo Song"), 1786043160000L)), onOpen = {}, onCreate = {},
                 onCreateVocal = { selected = true },
                 onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
             )
@@ -192,6 +192,58 @@ class ListSnapshots : SnapshotBase() {
         compose.onNodeWithText("Vocal session").performClick()
         compose.waitForIdle()
         assertTrue(selected)
+    }
+
+    private fun library(signedIn: Boolean, projects: List<org.paw.app.ui.StudioLibraryProject> = emptyList(), start: () -> Unit = {}) =
+        org.paw.app.ui.StudioLibraryState(emptyMap(), projects, signedIn, null, start, {}, {})
+
+    /** With nothing here yet there are three ways to begin, and each goes where it says. */
+    @Test
+    fun an_empty_studio_offers_three_ways_to_begin() {
+        val went = mutableListOf<String>()
+        val signedIn = androidx.compose.runtime.mutableStateOf(true)
+        content {
+            ProjectListScreen(
+                entries = emptyList(), onOpen = {}, onCreate = { went += "empty" }, onCreateVocal = { went += "voice" },
+                onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = { went += "beat" }, onFindBeat = { went += "beats" },
+                onOpenFile = { went += "file" }, library = library(signedIn.value) { went += "collab" },
+            )
+        }
+        snap("studio-start-portrait")
+        compose.onNodeWithText("No projects yet").assertDoesNotExist()
+        for (t in listOf("Sing or rap on a beat", "Make a beat", "Start empty", "Open a project file", "Start a collab")) compose.onNodeWithText(t).performClick()
+        // Without an account there are no beats to pick from: a song with a place for one.
+        signedIn.value = false; compose.waitForIdle()
+        compose.onNodeWithText("Sing or rap on a beat").performClick()
+        compose.onNodeWithText("Sign in").performClick()
+        org.junit.Assert.assertEquals(listOf("beats", "beat", "empty", "file", "collab", "voice", "collab"), went)
+    }
+
+    @Test
+    @Config(qualifiers = "+land")
+    fun an_empty_studio_landscape() {
+        content {
+            ProjectListScreen(entries = emptyList(), onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {}, library = library(true))
+        }
+        snap("studio-start-landscape")
+    }
+
+    /** One song, or one that is shared, and it is the list, a tap away from it. */
+    @Test
+    fun whoever_has_a_song_sees_their_songs() {
+        val shared = org.paw.app.ui.StudioLibraryProject("s1", "Porch Song", "Mina Ray", 1786043160000L, null, true)
+        val mine = androidx.compose.runtime.mutableStateOf(emptyList<ProjectStore.Entry>())
+        var opened = ""
+        content {
+            ProjectListScreen(entries = mine.value, onOpen = { opened = it.name }, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
+                library = library(true, if (mine.value.isEmpty()) listOf(shared) else emptyList()))
+        }
+        compose.onNodeWithText("Porch Song").assertExists()
+        compose.onNodeWithText("What do you want to make?").assertDoesNotExist()
+        mine.value = listOf(ProjectStore.Entry("Demo Song", File("/x/Demo Song"), 1786043160000L)); compose.waitForIdle()
+        compose.onNodeWithText("What do you want to make?").assertDoesNotExist()
+        compose.onNodeWithText("Demo Song").performClick()
+        org.junit.Assert.assertEquals("Demo Song", opened)
     }
 
     @Test
