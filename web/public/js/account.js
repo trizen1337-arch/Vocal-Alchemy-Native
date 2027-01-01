@@ -1,7 +1,7 @@
 // Getting in, staying in and keeping others out.
 import { html, useRef, useState, useEffect } from './vendor/preact.js';
 import { useFeatures } from './quiet.js';
-import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
+import { session, useSession, useLoad, keep, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
 import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
 import { PersonRow } from './cards.js';
@@ -12,7 +12,10 @@ import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
 
-const handleHint = 'Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
+const handleHint = 'Your @name here. 3 to 20 letters, numbers or underscores, without spaces.';
+const handleWrong = 'Only letters, numbers and underscores work, 3 to 20 of them. No spaces or dashes.';
+/** The nearest handle to what was typed, like sots_the_artist for SotS the Artist. */
+export const handleLike = (typed) => typed.normalize('NFKD').replace(/[\u0300-\u036f'’.]/g, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20).replace(/_+$/, '');
 const handleNotEmail = 'A code belongs to a handle. Type your handle here, not your email.';
 const signupField = { email_taken: 'mail', bad_email_code: 'mail', email_expired: 'mail', bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', bad_referral: 'referral', age_required: 'dateOfBirth' };
 // Fixed categories only. Never include entered values or raw network errors.
@@ -33,17 +36,19 @@ const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard
 export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
-  // Somebody with an invitation is past choosing. Everybody else picks a way first.
-  const [way, setWay] = useState(params?.get('invite') || params?.get('referral') ? 'join' : 'pick'), [via, setVia] = useState(null), googleFlow = useState(null), [note, setNote] = useState('');
+  // Somebody with an invitation is past choosing, and whoever was signed in here before comes back. Everybody else picks a way first.
+  const [way, setWay] = useState(params?.get('invite') || params?.get('referral') ? 'join' : session.knownHere ? 'in' : 'pick'), [via, setVia] = useState(null), googleFlow = useState(null), [note, setNote] = useState('');
   const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', confirm: '', code: '', dateOfBirth: '', email: '', mailCode: '', hereFor: 'both' });
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
-  const submitting = useRef(false);
+  const [hasInvite, setHasInvite] = useState(!!params?.get('invite')), submitting = useRef(false);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w, by = null) => { setWay(w); setVia(by); setNote(''); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back', pick = way === 'pick';
   // Under 18 goes on with a username, whatever was picked. What they typed stays.
   const byName = (e) => { if (e.code !== 'young_password') return false; to('join'); setNote(e.message); set((o) => ({ ...o, email: '', mailCode: '' })); return true; };
   const ages = useFeatures().ages, enrollment = useLoad(join || pick ? 'enrollment' : null, () => api.get('/v1/enrollment'));
-  const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : back && h.includes('@') ? handleNotEmail : null;
+  // While joining is open to everybody the code is one box less, for whoever has none.
+  const closed = enrollment.value ? !enrollment.value.open : !!enrollment.failed;
+  const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleWrong : back && h.includes('@') ? handleNotEmail : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
   const signupError = (e) => {
     if (byName(e)) return true;
@@ -60,6 +65,7 @@ export function AccountScreen({ params }) {
     !f.password ? (into ? 'your password' : 'a password') : f.password.length < MIN_PASSWORD && `a password with at least ${MIN_PASSWORD} characters`,
     !into && f.password.length >= MIN_PASSWORD && f.confirm !== f.password && (f.confirm ? 'the same password in both boxes' : 'the password a second time, under Confirm password'),
     into && needCode && f.code.length < 6 && 'the six digits from your authenticator app',
+    join && enrollment.value && closed && !f.invite.trim() && !f.referral.trim() && 'an invite code',
     join && !f.dateOfBirth && 'your whole date of birth',
   ].filter(Boolean);
   const ready = !missing.length, still = !ready && !busy && (!into || f.handle || f.password) && html`<p class="small mid" role="status" id="still-missing">Still missing: ${missing.join(', ')}.</p>`;
@@ -89,22 +95,24 @@ export function AccountScreen({ params }) {
     ${google(null)}
     ${enrollment.value?.email && html`<${Push} className="tall" look="quiet" icon="Mail" text="Continue with email" onClick=${() => to('mail')}/>`}
     <${Push} className="tall" icon="Person" text="Create a username-based account" onClick=${() => to('join')}/>
-    <p class="small mid">Already a member? <${TextAction} text="Sign in" onClick=${() => to('in')}/></p><${TextAction} className="middle" text="Recover your account" onClick=${() => to('back')}/>
+    <p class="small mid">Already a member?</p><${Push} className="tall" look="quiet" text="Sign in" onClick=${() => to('in')}/><${TextAction} className="middle" text="Recover your account" onClick=${() => to('back')}/>
     ${ages?.shelf && html`<${TextAction} className="middle" text="Hear songs without an account" onClick=${() => session.open('/shelf')}/>`}
     ${links}</div><//></div>`;
-  if (way === 'mail') return html`<div class="page account"><${Scroll}><div class="accountform"><${Wordmark} width=${150}/><${MailStep} f=${f} on=${on} taken=${() => to('in')} young=${byName} done=${() => to('join', 'mail')}/>
-    <${TextAction} className="middle" text="Another way to join" onClick=${() => to('pick')}/>${links}</div><//></div>`;
+  if (way === 'mail') return html`<div class="page account"><${Scroll}><div class="accountform"><${Wordmark} width=${150}/><${MailStep} f=${f} on=${on} taken=${() => to('in')} young=${byName} byName=${() => to('join')} done=${() => to('join', 'mail')}/>
+    <${TextAction} className="middle" text="Back" onClick=${() => to('pick')}/>${links}</div><//></div>`;
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? (f.hereFor === 'listen' ? 'Hear new artists first' : 'Get heard by people who write too') : into ? 'Good to see you' : 'Get back in'}</h1>
     <p class="dim">${join ? (f.hereFor === 'listen' ? 'Radio without ads, playlists, battles to vote on, and chats with the people behind the songs.' : 'Every song you post is judged without your name on it. Battle, collab and run with a crew.') : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
     ${note && html`<p class="small" role="status">${note}</p>`}${join && via === 'mail' && html`<p class="small">${f.email.trim()} is yours. You can sign in with it or with your handle.</p>${fieldError('mail') && html`<p class="wrong" role="alert">${fieldError('mail')} <${TextAction} text="Back to the code" onClick=${() => to('mail')}/></p>`}`}
     ${join && html`<${HereFor} value=${f.hereFor} onChange=${on('hereFor')}/>`}
-    <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
+    <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 40} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
+    ${join && handleError && handleLike(f.handle).length >= 3 && html`<${TextAction} text=${`Use ${handleLike(f.handle)}`} onClick=${() => on('handle')(handleLike(f.handle))}/>`}
     ${join && html`<${Labeled} label=${f.hereFor === 'listen' ? 'Name' : 'Artist name'} value=${f.name} onInput=${on('name')} placeholder=${f.hereFor === 'listen' ? 'How people see you' : "How it's written on a cover"} max=${40} capitals hint="Optional display name. Spaces and punctuation are welcome."/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40} error=${fieldError('code')} errorId="claim-code-error"/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${!into && html`<${Labeled} label="Confirm password" type="password" autocomplete="new-password" max=${128} value=${f.confirm} onInput=${on('confirm')} error=${mismatch ? 'Passwords differ. Type the same password in both fields.' : null} errorId="confirm-error"/>`}
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code" error=${fieldError('code')} errorId="two-step-error"/>`}
-    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint=${enrollment.value?.open ? "Optional while enrollment is open. Leave it blank if you have none" : "Deivox is invite-only for now"} error=${fieldError('invite')} errorId="signup-invite-error"/>
+    ${join && html`${closed || hasInvite || f.invite || fieldError('invite') ? html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint=${closed ? 'Deivox is invite-only for now' : 'Optional'} error=${fieldError('invite')} errorId="signup-invite-error"/>`
+      : enrollment.value && html`<${TextAction} text="I have an invite code" onClick=${() => setHasInvite(true)}/>`}
       ${(enrollment.value?.referrals || f.referral || fieldError('referral')) && html`<${Labeled} label="Referral code" hint="Optional" value=${f.referral} onInput=${on('referral')} max=${16} error=${fieldError('referral')} errorId="signup-referral-error"/>`}
       ${/^R-[0-9A-F]{14}$/i.test(f.referral) && html`<a class="small" href=${`deivox://referral/${f.referral}`}>Continue in the Android app</a>`}
       <${Birthday} value=${f.dateOfBirth} onInput=${on('dateOfBirth')} error=${fieldError('dateOfBirth')}/>`}
@@ -115,7 +123,7 @@ export function AccountScreen({ params }) {
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth, hereFor: f.hereFor,
       key: await passwordKey(h, f.password), device: device(),
     }) : null)}
-    ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/><${TextAction} className="middle" text="Another way to join" onClick=${() => to('pick')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('pick')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
+    ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/><${TextAction} className="middle" text="Back" onClick=${() => to('pick')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('pick')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
     ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">You’ll be asked to accept the house rules before posting.</p>`}
     ${links}</form><//></div>`;
 }
@@ -146,17 +154,17 @@ function Birthday({ value, onInput, error }) {
     onInput=${(v) => { setText(v); onInput(typedDay(v).day); }}/>`;
 }
 /** An address and a birthday, then the code from the mail. The birthday comes first because under 18 no address is kept (emailJoin.js on the server). */
-function MailStep({ f, on, done, taken, young }) {
+function MailStep({ f, on, done, taken, young, byName }) {
   const [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null), email = f.email.trim().toLowerCase();
-  const go = (block) => async () => { setBusy(true); setWrong(null); try { await block(); } catch (e) { if (!young(e)) setWrong({ taken: e.code === 'email_taken', message: authMessage(e, 'JOIN') }); } finally { setBusy(false); } };
+  const go = (block) => async () => { setBusy(true); setWrong(null); try { await block(); } catch (e) { if (!young(e)) setWrong({ taken: e.code === 'email_taken', full: e.code === 'mail_full', message: authMessage(e, 'JOIN') }); } finally { setBusy(false); } };
   const send = go(async () => { await api.post('/v1/email/start', { email, dateOfBirth: f.dateOfBirth }); on('mailCode')(''); setSent(true); });
   const check = go(async () => { await api.post('/v1/email/check', { email, emailCode: f.mailCode }); done(); });
   return html`<h1 class="h1">${sent ? 'Look in your mail' : 'Join with your email'}</h1>
     ${sent ? html`<p class="dim">We sent six digits to ${email}. They work for 15 minutes. The mail can land in your spam folder.</p>
       <${Labeled} label="Six digits from the mail" value=${f.mailCode} onInput=${(x) => on('mailCode')(x.replace(/\D/g, ''))} max=${6} mode="numeric" autocomplete="one-time-code"/>`
-    : html`<${Labeled} label="Email" type="email" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
+    : html`<${Labeled} label="Email" type="email" placeholder="you@example.com" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
       <${Birthday} value=${f.dateOfBirth} onInput=${on('dateOfBirth')}/>`}
-    ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}
+    ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}${wrong?.full && html`<${Push} className="tall" text="Join with a username" onClick=${byName}/>`}
     ${sent ? html`<${Push} className="tall" text="Next" disabled=${busy || f.mailCode.length !== 6} onClick=${check}/><${TextAction} className="middle" text="Send a new one" onClick=${busy ? undefined : send}/>`
     : html`<${Push} className="tall" text=${busy ? 'One moment' : 'Send me a code'} disabled=${busy || !f.dateOfBirth || !/^\S+@\S+\.\S+$/.test(email)} onClick=${send}/>`}`;
 }

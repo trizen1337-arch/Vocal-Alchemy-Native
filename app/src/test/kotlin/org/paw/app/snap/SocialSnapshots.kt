@@ -59,7 +59,11 @@ class SocialSnapshots : SnapshotBase() {
         compose.waitForIdle()
         snap("social-join")
         val invite = runBlocking { DemoTown.session().api.post("/v1/invites").getString("code") }
-        box("yourname").performTextInput("fresh_face")
+        // A stage name isn't a handle yet, and the nearest one is a tap away.
+        box("yourname").performTextInput("Fresh-Face")
+        compose.waitForIdle()
+        snap("social-join-handle")
+        press("Use fresh_face")
         box("How it's written on a cover").performTextInput("Fresh Face")
         box("Password").performTextInput("three words here")
         box("Confirm password").performScrollTo().performTextInput("three words here")
@@ -89,6 +93,51 @@ class SocialSnapshots : SnapshotBase() {
         assertTrue(lost.freshRecoveryCode != null && lost.freshRecoveryCode != code)
         // Which put everyone else out.
         assertFalse(runCatching { runBlocking { s.api.me() } }.isSuccess)
+    }
+
+    @Test fun getting_back_in_after_joining_by_mail() {
+        MailTown.mail()
+        val first = MailTown.session(Tab.Studio, handle = null)
+        val code = runBlocking {
+            first.api.post("/v1/email/start", "email" to "mine@one.test", "dateOfBirth" to "1990-01-01")
+            first.signup("by_mail", "", "", "1990-01-01", "three words here", email = "mine@one.test", emailCode = MailTown.mail().getString("text").take(6))
+            first.freshRecoveryCode!!
+        }
+        assertEquals(null, first.emailOff)
+        val s = MailTown.session(Tab.Studio, handle = null)
+        runBlocking { s.claim("by_mail", "a brand new one", code) }
+        assertEquals("mine@one.test", s.emailOff?.first)
+        content { SocialShell(s) {} }
+        settle()
+        snap("social-recovery-mail")
+        // Off until whoever it is says that the address is theirs.
+        val other = MailTown.session(Tab.Studio, handle = null)
+        assertTrue(runCatching { runBlocking { other.login("mine@one.test", "a brand new one", null) } }.isFailure)
+        press("Turn email sign-in back on")
+        wait("email sign-in") { compose.onAllNodes(androidx.compose.ui.test.hasText("You can sign in with mine@one.test", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        runBlocking { other.login("mine@one.test", "a brand new one", null) }
+        assertTrue(other.signedIn)
+        press("I have it somewhere safe")
+        compose.waitForIdle()
+        assertEquals(null, s.emailOff)
+    }
+
+    @Test fun the_days_mail_is_used_up() {
+        MailTown.mail(full = true)
+        val s = MailTown.session(Tab.Feed, handle = null)
+        content { SocialShell(s) {} }
+        wait("the way by mail") { compose.onAllNodes(androidx.compose.ui.test.hasText("Continue with email")).fetchSemanticsNodes().isNotEmpty() }
+        press("Continue with email")
+        box("you@example.com").performTextInput("late@one.test")
+        box("MM").performTextInput("01")
+        box("DD").performTextInput("01")
+        box("YYYY").performTextInput("1990")
+        press("Send me a code")
+        wait("the answer") { compose.onAllNodes(androidx.compose.ui.test.hasText("No more codes can go out", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        snap("social-mail-full")
+        press("Join with a username")
+        compose.waitForIdle()
+        box("yourname").assertExists()
     }
 
     @Test fun signing_in_with_two_steps() {

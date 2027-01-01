@@ -45,6 +45,8 @@ const server = createServer(async (req, res) => {
   // What ages.js and young.js do, on: POST /demo/ages. {"plain": true} keeps feeds plain as well. GET /demo/mail is what would have gone to a parent last.
   if (req.url === '/demo/mail') return res.end(JSON.stringify(mailed.at(-1) ?? null));
   if (req.url === '/demo/ages') { Object.assign(t.w.env, { MAIL: { send: async (m) => { mailed.push(m); } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: t.w.env.SITE_URL || 'http://localhost:8788', AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true', FEED_NEEDS_AGE: body.includes('plain') ? 'true' : '' }); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead); return res.end('{}'); }
+  // Joining as it is live: open to everybody, and by email where "mail" is true, with the day's mail used up where "full" is. POST /demo/join {"mail": true}; it answers with the last mail.
+  if (req.url === '/demo/join') { t.w.lockOwner(); Object.assign(t.w.env, { OPEN_SIGNUPS: 'true', ...(body?.includes('mail') && { MAIL: { send: async (m) => { t.mail = m; } }, MAIL_FROM: 'hello@deivox.test', SITE_URL: 'http://localhost', CODE_MAILS_A_DAY: body.includes('full') ? '0' : undefined }) }); return res.end(JSON.stringify(t.mail ?? {})); }
   // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.
   if (req.url === '/demo/quiet') return res.end(JSON.stringify({ opens: await quiet(JSON.parse(body).handle) }));
   // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}

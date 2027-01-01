@@ -53,8 +53,21 @@ export function reserveVerified(env, scope, id) {
 export async function reserveMail(env, id, hash) {
   await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
 }
-/** A code for joining: so many a day for one address. */
-export async function reserveCodeMail(env, hash) { await reserve(env, [[`code-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow"); }
+// Every mail past what the plan includes costs money, so all code mails together have a limit too: CODE_MAILS_A_DAY, or this
+// where it isn't set or isn't a whole number. 0 sends none.
+const CODE_MAILS_A_DAY = 50;
+export const codeMailsADay = (env) => { const n = String(env.CODE_MAILS_A_DAY ?? '').trim(); return /^\d{1,6}$/.test(n) ? +n : CODE_MAILS_A_DAY; };
+/** A code for joining: so many a day for one address, and so many for everybody together. */
+export async function reserveCodeMail(env, hash) {
+  const mine = await reserve(env, [[`code-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
+  try { await reserve(env, [['code-mails', codeMailsADay(env)]], DAY, 'full'); }
+  catch (e) {
+    if (e.code !== 'too_many_tries') throw e;
+    // Nothing went out, so it isn't one of theirs.
+    await releaseAttempt(env, mine).run();
+    fail(429, 'mail_full', 'No more codes can go out by mail today. Join with a username instead. It works right away');
+  }
+}
 export const emailHash = (env, email) => keyed(env, 'join-email', email);
 export const mailCode = (env, value) => keyed(env, 'join-code', value);
 /** What stands for a parent's address. The address itself is never kept. */

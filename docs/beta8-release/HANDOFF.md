@@ -30,8 +30,16 @@ All off. `docs/age-access/TURN-ON.md` says what turning it on takes; `YOUNG_ACCO
 - The Google Play copy asks the server before its question about 18. That start is now one function, `throughTheDoor` in PlayAge.kt, and PlayAgeTest plays it without a line, with a server that answers late, with one in trouble (500 and 503) and behind a hotel's sign-in page. It asks as before in all of them, after at most 2.5 seconds.
 - Found and fixed: a page that isn't the server's, answered with 200, counted as "nobody younger may join" and would have shut the door on somebody it was open for.
 
+## Blind battles: clearer words (server only)
+An app from before Beta 6 shows whoever was called out blind a play button, and then only said that nobody hears the verse yet. Now the server tells that one person, while the call can be answered: "This battle is blind. Send your answer and both verses open together. Any beat works" (`requireOpen` in tracks.js, still the code `sealed`). Everybody else reads the old words. Checked: `answerBattle` takes a verse on any beat.
+For the update after Beta 8, not built: sharing the beat in a blind call-out.
+
+## Small gaps at deivox.win, found while joining
+- Somebody who buys on the old address comes back to deivox.win and has to sign in there to see it. What they bought arrives all the same, through Stripe's webhook.
+- The Windows app opens only links to the old address. A deivox.win link in News does nothing when it's clicked there, so a notice for everybody is safest without one, or with the old address.
+
 ## Google's settings on the live server
-`enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.risingsunresell.workers.dev/v1/google/callback`, exactly as it stands in the Google client.
+`enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.win/v1/google/callback`, exactly as it stands in the Google client.
 Adding a secret makes a new version of the Worker, so read the live version again before the deploy, take its bindings as they are and keep `keep_bindings: ["secret_text"]`. Versions from before the secrets don't have them: going back to one turns Google off, nothing else.
 `AUTH_ADDRESS_KEY` isn't set on live. It doesn't matter: authLimits.js takes `AUTH_PEPPER` then, which is set.
 
@@ -48,6 +56,14 @@ Rehearsed on the test server (06:18 to 06:36 UTC): server 0a965754-b3bb-4287-a2e
 
 ## Not covered by any test
 A real phone with this build (the USB microphone above all), an iPhone, a PC, Google itself with real keys, the Google Play copy on a phone.
+
+## The server and website to put up (these replace b701ec57 below)
+Commit `4598a5a57bc9f5e12ec90d9ea2be3f47eb1d2716`: Beta 8 with deivox.win (Codex, b91b75d7) and the blind battle words. Site `974180077d111249dc96876bb9883b638b515fe9`, 419 files, studio 731eca88812d, its `server.json` holds the server. No migration. Nothing in `app/` or `desktop/` changed since 6d037b2f, so the signed files stay.
+Checks: server 53146445549, website, both browser engines, a fresh studio, the full tour, copying songs between two addresses and the packaged Windows app 53146445555, phone app 53146445482, youth screens 53146445500.
+Order and values: the plan deivox-win/DEIVOX-WIN-PLAN.md in the main channel's folder, "Going live". **Not rehearsed on the test server yet:** the teen and email test is using it. For the rehearsal add the test pair to `pairs` in the `site` part of `server.json` only, not in the repo.
+`web/wrangler.jsonc` has a route for deivox.win: a wrangler deploy of the website attaches the address by itself. Nothing in GitHub deploys; pushing is safe.
+
+**Beta 8 moves the website to deivox.win as well: `DEIVOX-WIN.md` beside this page, and where the two differ that one holds.** The Android and Windows files stay the ones above.
 
 ## Going live, only on the owner's yes to this release
 1. Read the live versions and bindings again. Server: a new version from b701ec57's `server.json` (`src`, main `src/index.js`), bindings as they are, `keep_bindings: ["secret_text"]`, CPU limit 1000 ms, one deployment. No age setting is added.

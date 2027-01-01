@@ -22,7 +22,7 @@ try {
   assert.equal(await date.inputValue(), '');
   const handle = page.getByLabel('Handle', { exact: true });
   await handle.fill('register test');
-  await page.locator('#signup-handle-error').filter({ hasText: 'Replace spaces with underscores' }).waitFor();
+  await page.locator('#signup-handle-error').filter({ hasText: 'No spaces or dashes' }).waitFor();
   assert.equal(await handle.getAttribute('aria-invalid'), 'true');
   await page.getByLabel('Password', { exact: true }).fill('local browser password');
   await page.getByLabel('Invite code', { exact: true }).fill(code);
@@ -91,9 +91,9 @@ try {
   const recovery = await page.locator('.codebox').innerText();
   await page.context().clearCookies();
   await page.goto(town.url + '/account');
-  await page.getByRole('heading', { name: 'Join Deivox' }).waitFor();
+  // Somebody was signed in here before, so it opens on signing in.
+  await page.getByRole('heading', { name: 'Good to see you' }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Write this down' }).count(), 0);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('Handle or email').fill('Register_Test');
   await page.getByRole('button', { name: 'I lost my password' }).click();
   await page.getByLabel('Code', { exact: true }).fill(recovery);
@@ -111,7 +111,7 @@ try {
   await signout();
   assert.equal(await identity(), undefined);
   await page.goto(town.url + '/account');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('heading', { name: 'Good to see you' }).waitFor();
   await page.getByLabel('Handle or email').fill('Register_Test');
   await page.getByLabel('Password', { exact: true }).fill('new local password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

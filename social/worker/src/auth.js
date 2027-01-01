@@ -419,7 +419,7 @@ export async function signup(request, env, google = null, input = null) {
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
 
-const badLogin = () => fail(401, 'bad_login', "Check your handle or enabled email and password, then try again");
+const badLogin = () => fail(401, 'bad_login', "That doesn't match an account. Check both boxes and try again");
 
 export async function verifySignInCode(env, user, code) {
   if (user.totp_on && !code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');
@@ -561,7 +561,8 @@ export async function claimPassword(request, env) {
   ]);
   if (!changed.meta.changes) badClaim();
   await releaseAttempt(env, attempt).run();
-  return json({ token, recoveryCode: recovery, user: await profileOf(env, user.id, user.id) });
+  // Whoever had the account until now may know the way in by email, so it ends here. They are told, and may turn it on again for the new password.
+  return json({ token, recoveryCode: recovery, user: await profileOf(env, user.id, user.id), ...(user.email_password_hash && user.verified_email && { emailOff: user.verified_email }) });
 }
 
 /** POST /v1/me/recovery-code: a new one to write down; the old one stops working. */

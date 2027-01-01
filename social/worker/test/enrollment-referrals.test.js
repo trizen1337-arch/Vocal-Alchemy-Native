@@ -19,8 +19,10 @@ const proof = (w, user, subject = user.id) => w.env.DB.db.prepare(
   'UPDATE users SET google_subject = ?, verified_email = ? WHERE id = ?',
 ).run(subject, user.handle + '@gmail.com', user.id);
 const grant = async (w, user) => {
+  w.env.PUBLIC_SITE_ORIGIN = 'https://deivox.win';
   const r = await w.post(panel, user);
   assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.link, 'https://deivox.win/account?referral=' + encodeURIComponent(r.body.code));
   return r.body.code;
 };
 async function accepted(w, response) {

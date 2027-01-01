@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.paw.app.ui.Colors
 
 /**
@@ -401,10 +402,28 @@ private fun RecoveryCard(session: SocialSession, code: String) {
             Text("If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center)
             Text(code, style = Type.h1.copy(fontFeatureSettings = "tnum", letterSpacing = 1.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Colors.raised).padding(vertical = 22.dp, horizontal = 12.dp))
             Push("Copy it", { copy(context, code); session.message = "Copied" }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Copy)
+            session.emailOff?.let { (email, password) -> EmailBack(session, email, password) }
             Push("I have it somewhere safe", { session.recoveryWritten() }, Modifier.fillMaxWidth())
-            if (session.me?.young == null) Push("Optional Android beta", { session.recoveryWritten(); session.open(Route.Settings) }, Modifier.fillMaxWidth(), look = Look.Quiet)
         }
     }
+}
+
+/** Getting back in turned signing in by email off. It is on again only when whoever it is says that the address is theirs. */
+@Composable
+private fun EmailBack(session: SocialSession, email: String, password: String) {
+    var on by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    if (on) {
+        Text("You can sign in with $email and your new password.", style = Type.small, textAlign = TextAlign.Center)
+        return
+    }
+    Text("Signing in with $email is off now, in case somebody else had it. If the address is yours, turn it back on, here or later under Sign-in and safety.", style = Type.small, textAlign = TextAlign.Center)
+    wrong?.let { Text(it, style = Type.small.copy(color = Colors.warn), textAlign = TextAlign.Center) }
+    Push(if (busy) "One moment" else "Turn email sign-in back on", {
+        busy = true; wrong = null
+        session.scope.launch { try { session.enableEmailSignIn(email, password); on = true } catch (e: java.io.IOException) { wrong = e.message } finally { busy = false } }
+    }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy)
 }
 
 @Composable

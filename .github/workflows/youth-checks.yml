@@ -1,7 +1,7 @@
 name: Youth screens (isolated)
 on:
   push:
-    branches: ['codex/youth-family-screens', 'claude/beta8-candidate', 'claude/teens-and-join']
+    branches: ['codex/youth-family-screens', 'claude/beta8-candidate', 'claude/beta8-join', 'claude/teens-and-join']
 permissions:
   contents: read
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.YoungAccessTest' --tests 'org.paw.app.social.StoreAgeTest' --tests 'org.paw.app.snap.PlayAgeTest'
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -29,7 +29,14 @@ jobs:
       - run: npm test --prefix social/worker
       - run: npm test --prefix web
       - run: npm install --no-save --no-audit --no-fund playwright@1.66.1
-      - run: npx playwright install --with-deps chromium
-      - run: mkdir -p /tmp/look && SHOTS=/tmp/look node web/test/young-browser.js
-      - if: always() && contains(github.event.head_commit.message, '[look]')
+      - run: npx playwright install --with-deps chromium webkit
+      - run: mkdir -p /tmp/look && for e in chromium webkit; do node --no-warnings web/test/ways-in-browser.js $e /tmp/look || exit 1; done
+      - run: SHOTS=/tmp/look node web/test/young-browser.js
+      - if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
+      # What joining and signing in touch, for as long as the full run waits.
+      - run: cd web && for t in identity account-continuity google google-handoff enrollment here-for; do echo "== $t"; node --no-warnings test/$t-browser.js || bad=1; done; exit ${bad:-0}
+      - if: ${{ !cancelled() }}
+        run: cd web && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/identity-browser.js && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/google-handoff-browser.js
+      - if: ${{ !cancelled() }}
+        run: cd web && node --no-warnings test/flows.js chromium 'join, write'

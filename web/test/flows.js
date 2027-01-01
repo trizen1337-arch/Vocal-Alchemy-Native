@@ -272,7 +272,7 @@ const FLOWS = {
     assert.equal(await p.page.evaluate(() => document.cookie), '', 'No script can read the sign-in');
     assert.ok(!(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).includes('Bearer'));
     await p.page.goto(`${town.url}/settings`); await p.press('Sign out'); await p.see('Sign out on this phone?').waitFor(); await p.page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
-    await p.page.getByRole('button', { name: 'Feed', exact: true }).click(); await p.press('Sign in');
+    await p.page.getByRole('button', { name: 'Feed', exact: true }).click(); await p.see('Good to see you').waitFor();
     await p.field('Handle or email').fill('fresh_one'); await p.field('Password').fill('not that one at all'); await p.press('Sign in');
     await p.page.getByRole('alert').waitFor();
     await p.field('Password').fill('four words in here'); await p.press('Sign in'); await p.see('Judge now').waitFor();

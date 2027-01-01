@@ -422,6 +422,7 @@ class Session extends Store {
   // The account --------------------------------------------------------------
 
   keepRecovery(code) {
+    if (!code) this.emailOff = null;
     this.pendingRecovery = code && this.me?.id ? { id: this.me.id, code } : null;
     keep.set('recovery', this.pendingRecovery);
     this.emit();
@@ -453,6 +454,8 @@ class Session extends Store {
     for (const f of this.leaving) f();
     this.emit();
   }
+  /** Somebody had an account on this device. Then signing in comes before joining. */
+  get knownHere() { return !!keep.get('was'); }
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
@@ -472,7 +475,13 @@ class Session extends Store {
     await api.post('/v1/me/confirm', { key });
     await api.put('/v1/me/email', { email, key, emailKey: await emailPasswordKey(email, password) });
   }
-  async claim(handle, password, code) { this.arrive(await api.post('/v1/password/claim', { handle, key: await passwordKey(handle, password), code, device: device() })); }
+  async claim(handle, password, code) {
+    const r = await api.post('/v1/password/claim', { handle, key: await passwordKey(handle, password), code, device: device() });
+    this.arrive(r);
+    this.emailOff = r.emailOff ? { email: r.emailOff, password } : null; this.emit();
+  }
+  /** Getting back in ended signing in by email. Kept with the password just typed only while the recovery code is on the screen, and never stored. */
+  emailOff = null;
   async newPassword(password) {
     const identity = await api.get('/v1/me/identity').catch(error => { if (error.status !== 404) throw error; return null; });
     const email = identity?.emailSignIn ? identity.verifiedEmail : null;
@@ -484,7 +493,7 @@ class Session extends Store {
     await this.refreshMe();
   }
   newRecoveryCode = () => this.guarded(async () => { const r = await api.post('/v1/me/recovery-code'); if (r.recoveryCode) this.keepRecovery(r.recoveryCode); });
-  deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
+  deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); keep.set('was', null); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
   signout = async () => {
     const result = await this.quietly(() => api.post('/v1/signout'));
     // JavaScript cannot clear the HttpOnly cookie on a failed request.
