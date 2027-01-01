@@ -34,3 +34,35 @@ All off. `docs/age-access/TURN-ON.md` says what turning it on takes; `YOUNG_ACCO
 `enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.risingsunresell.workers.dev/v1/google/callback`, exactly as it stands in the Google client.
 Adding a secret makes a new version of the Worker, so read the live version again before the deploy, take its bindings as they are and keep `keep_bindings: ["secret_text"]`. Versions from before the secrets don't have them: going back to one turns Google off, nothing else.
 `AUTH_ADDRESS_KEY` isn't set on live. It doesn't matter: authLimits.js takes `AUTH_PEPPER` then, which is set.
+
+
+## The release
+Commit `6d037b2f4fc9ca68644f9abe4805134424c067f0`, all green: server 53097905468, website, Safari's engine and Windows 53097905545, emulator and screens 53097905493, signed APK and AAB with all JVM tests 53097905492. No migration.
+Site: `b701ec5715982204202df85708236b3d58cb4c58` on `claude/deivox-web-site`, its `server.json` holds the server.
+Private draft `deivox-v0.1.0-beta.8` (run 53101212650), **not public**:
+- APK `016ad7fd4653d4380d015e21e460893d7734357ff1828fc6c7b77bd853572c77`, 104,905,508 bytes, `com.deivox` 34, the existing key C1:85:F7...
+- Windows `1ab4f88c08c2b30fa7d068c8bd6365ccf33ec460db68988dee66af4dc4cdb9c1`, 202,985,670 bytes, **not signed**.
+- Google Play's bundle: `GOOGLE-PLAY.md` beside this page.
+
+Rehearsed on the test server (06:18 to 06:36 UTC): server 0a965754-b3bb-4287-a2ec-03bfbfe072ad and website 437937fc-aadc-490e-af75-e01b9cdd810b up from `server.json`, all 417 files copied and the page changed by itself. `/v1/features` says nobody younger, `/rules` and `/privacy` read as they should. The test server runs Beta 8 now, its schedule is off again.
+
+## Not covered by any test
+A real phone with this build (the USB microphone above all), an iPhone, a PC, Google itself with real keys, the Google Play copy on a phone.
+
+## Going live, only on the owner's yes to this release
+1. Read the live versions and bindings again. Server: a new version from b701ec57's `server.json` (`src`, main `src/index.js`), bindings as they are, `keep_bindings: ["secret_text"]`, CPU limit 1000 ms, one deployment. No age setting is added.
+2. Website Worker: `hosted.js` and `worker.js` from the same file, `SITE` = b701ec5715982204202df85708236b3d58cb4c58. It copies itself in about eleven minutes and flips by itself.
+3. The owner presses Publish on the draft. A session can't.
+4. Check both files signed out, then write the two get files below.
+5. Google: on the owner's yes add `GOOGLE_REDIRECT_URI` (above), then a try with an ordinary account.
+6. The owner: the New Year's post, and Me > The team > Tell people of a new version, code 34, name Beta 8.
+
+Going back: as rehearsed above, to server 7276020e and website dbf0e754 (Beta 7), or to Beta 6's.
+
+`app/get.json`
+
+    {"name":"Beta 8","version":"0.1.0-beta.8","file":"Deivox-beta-8.apk","from":"https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.8/Deivox-0.1.0-beta.8.apk","bytes":104905508,"sha256":"016ad7fd4653d4380d015e21e460893d7734357ff1828fc6c7b77bd853572c77"}
+
+`app/get-windows.json`
+
+    {"name":"Beta 8","arch":"x64","file":"Deivox-Windows-x64.exe","from":"https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.8/Deivox-Windows-x64.exe","bytes":202985670,"sha256":"1ab4f88c08c2b30fa7d068c8bd6365ccf33ec460db68988dee66af4dc4cdb9c1","checksumFile":"SHA256SUMS","signed":false}
