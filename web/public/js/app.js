@@ -218,6 +218,7 @@ document.addEventListener('click', (e) => {
 
 session.start();
 session.onPulse = () => { listens.send(); sendProblems(); };
+session.onTitles = congratulate;
 session.onBack = () => uploads.resume();
 document.addEventListener('keydown', listenKeys);
 render(html`<${App}/>`, document.getElementById('app'));

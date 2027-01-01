@@ -6,6 +6,7 @@ import { html, useState } from './vendor/preact.js';
 import { session, useLoad, api, q, count, ago, left, longDay, day, copy } from './core.js';
 import { cx, Icon, IconButton, SheetBody, Section, Panel, MenuRow, SwitchRow, TextAction, Push, Input, Labeled, Ready, ask, askLine, act } from './look.js';
 import { REASONS, addToPlaylist } from './actions.js';
+import { giveTitle } from './titles.js';
 import { ShelfRow } from './young.js';
 import { roleName, whatTheyCanDo } from './roles.js';
 

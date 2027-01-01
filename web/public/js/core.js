@@ -144,7 +144,7 @@ export const api = {
   /** Sends every field as it is, empty ones too. */
   put: (p, b) => call('PUT', p, b),
   patch: (p, b) => call('PATCH', p, b),
-  delete: (p) => call('DELETE', p),
+  delete: (p, b) => call('DELETE', p, b === undefined ? undefined : bare(b)),
   /** PUT where [on], DELETE where not: likes, follows, saves, mutes. */
   set: (p, on) => call(on ? 'PUT' : 'DELETE', p),
   upload,
@@ -342,7 +342,7 @@ class Session extends Store {
     const to = {
       track: `/track/${id}`, battle: `/battle/${id}`, cypher: `/cypher/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
       shared: `/collab/${id}`, chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`, getfeedback: `/get-feedback/${id}`, teamreviews: '/reviews', listened: `/listened/${id}`,
-      devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', shop: '/shop', radio: '/radio', listen: '/listen', station: `/station/${encodeURIComponent(id)}`, reports: '/reports', team: '/team', career: '/career', rules: '/rules',
+      devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', shop: '/shop', radio: '/radio', listen: '/listen', station: `/station/${encodeURIComponent(id)}`, reports: '/reports', team: '/team', career: '/career', titles: '/titles', rules: '/rules',
     }[kind];
     // The rules are a page of their own, outside the app.
     if (kind === 'rules') open(to, '_blank', 'noopener'); else if (to) this.open(to);

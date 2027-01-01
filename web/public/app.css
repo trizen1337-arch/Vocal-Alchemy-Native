@@ -896,7 +896,7 @@ div.under:has(> .comment) { height: auto; }
 .congrats { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 52px 24px 24px; overflow: hidden; }
 .congrats h2 { margin-top: 34px; font-size: 24px; line-height: 30px; } .congrats > .col { align-self: stretch; margin-top: 10px; }
 .congratslist { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.rays { position: absolute; left: 50%; top: 118px; width: 420px; height: 420px; margin: -210px; border-radius: 50%; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--t) 34%, transparent), transparent 78%); animation: shine .9s ease-out both; }
+.titlerays { position: absolute; left: 50%; top: 118px; width: 420px; height: 420px; margin: -210px; border-radius: 50%; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--t) 34%, transparent), transparent 78%); animation: shine .9s ease-out both; }
 @keyframes shine { from { transform: scale(.3); opacity: 0; } }
 .titletags { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 3px; }
 .titletag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--t) 13%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 42%, transparent); color: var(--t); font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }

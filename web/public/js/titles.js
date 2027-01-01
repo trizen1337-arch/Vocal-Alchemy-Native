@@ -45,7 +45,7 @@ export async function congratulate() {
 function Congrats({ titles, close }) {
   const [first] = titles, one = titles.length === 1;
   useEffect(() => { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.([14, 70, 24]); }, []);
-  return html`<div class="congrats" style=${`--t:${rimOf(first)}`}><span class="rays" aria-hidden="true"/><${Face} person=${{ ...session.me, title: first, online: false }} size=${132}/>
+  return html`<div class="congrats" style=${`--t:${rimOf(first)}`}><span class="titlerays" aria-hidden="true"/><${Face} person=${{ ...session.me, title: first, online: false }} size=${132}/>
     <h2>${one ? `You're ${/^[AEIOU]/.test(first.name) ? 'an' : 'a'} ${spoken(first)}` : `${titles.length} titles are yours`}</h2>${one ? html`<p>${first.what}</p>` : html`<div class="congratslist">${titles.slice(0, 12).map((t) => html`<span class="titletag" key=${t.id + (t.year || '')} style=${`--t:${rimOf(t)}`}><${TitleBadge} t=${t} size=${19} gap=${false}/>${spoken(t)}</span>`)}</div>`}
     <div class="col"><${Push} text=${one ? 'Wear it' : 'Pick what you wear'} look="fame" onClick=${() => { close(); session.open('/titles'); }}/><${Push} text="Later" look="quiet" onClick=${close}/></div></div>`;
 }
