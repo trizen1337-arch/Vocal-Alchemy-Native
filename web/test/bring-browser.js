@@ -88,7 +88,7 @@ async function run(kind) {
     });
     for (const mode of ['full', 'interrupt', 'first', 'repeat']) {
       const p = await begin();
-      if (mode === 'full') await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1, usage: 0 }); });
+      if (mode === 'full') await page.evaluate(() => { Object.defineProperty(navigator, 'storage', { value: { estimate: async () => ({ quota: 1, usage: 0 }) } }); });
       if (mode === 'interrupt') await p.evaluate(() => {
         addEventListener('message', e => { if (e.data.seq === 4) window.close(); });
       });

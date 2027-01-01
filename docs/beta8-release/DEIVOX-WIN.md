@@ -1,6 +1,6 @@
 # Beta 8 at deivox.win
 
-Branch `codex/beta8-deivox-win` from `release/beta8` at `7312f237625df8b72ee98055169c551a092b8feb`. Implementation `626b4eb688a65b7f6d72ab654c639123c76c1c6d`, followed by this handoff.
+Branch `codex/beta8-deivox-win` from `release/beta8` at `7312f237625df8b72ee98055169c551a092b8feb`. Implementation `626b4eb688a65b7f6d72ab654c639123c76c1c6d`, handoff `9736938`, then the WebKit quota fixture fix in this revision.
 
 Both addresses stay open. Sign in again on the new one. In Studio choose **Bring my songs from the old address**, close other studio tabs after saving, then approve the copy in the old window. Each song is held in memory until its chunks pass size checks and committed atomically. Repeated names get numbered. Existing library keys win. Only playback, cover and Barvis locale preferences cross. Recovery, age, account data and pending posts stay behind. Large songs may exceed available memory.
 
