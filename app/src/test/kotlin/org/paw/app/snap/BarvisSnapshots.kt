@@ -223,4 +223,34 @@ class BarvisSnapshots : SnapshotBase() {
         compose.onNodeWithText("The song or selection changed. Ask again.").assertExists()
         assertEquals(before, c.song)
     }
+
+    @Test fun studio_button_resumes_help_without_replaying_the_action() {
+        val c = controller()
+        val ears = FakeEars()
+        val ui = song(c, ears = ears)
+        fun toggle() {
+            compose.onNodeWithTag("studio-barvis").performClick()
+            settle()
+        }
+        toggle()
+        compose.waitUntil(20_000) { BarvisHome.barvis != null }
+        assertTrue(!ears.open)
+        ask("how do i tune my voice")
+        val label = BarvisHome.barvis!!.reply("how do i tune my voice", Where.Song).buttons.single().label
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        settle()
+        assertTrue(ui.panel is SongPanel.Inspector)
+        compose.onNodeWithText("Tune your voice").assertExists()
+        compose.onNodeWithTag("barvis-minimize").performScrollTo().performClick()
+        settle()
+        assertTrue(!ui.barvisOpen)
+        compose.runOnIdle { ui.close() }
+        toggle()
+        compose.onNodeWithText("Tune your voice").assertExists()
+        assertNull(ui.panel)
+        assertTrue(!ears.open)
+        compose.onNodeWithContentDescription("Close Barvis").performScrollTo().performClick()
+        settle()
+        assertNull(ui.barvisHelp)
+    }
 }

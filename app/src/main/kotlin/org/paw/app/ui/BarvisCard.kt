@@ -80,7 +80,9 @@ class BarvisHost(
 
 /** [listening] starts with the microphone lit, [how] with that answer on it. */
 @Composable
-fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) {
+fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null,
+    onMinimize: ((org.paw.app.barvis.HowTo) -> Unit)? = null,
+) {
     var words by rememberSaveable { mutableStateOf("") }
     var reply by remember(host.project) { mutableStateOf(how?.let(::explain)) }
     // What didn't work, or why there is nothing to do.
@@ -99,7 +101,11 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
 
     var request by remember { mutableStateOf("") }
     var current by remember(host.project) { mutableStateOf(host.guard()) }
-    fun run(steps: List<Step>) {
+    val topic = reply?.took?.takeIf { it.startsWith("how:") }?.let { key ->
+        org.paw.app.barvis.HowTo.entries.firstOrNull { key == "how:" + it.id }
+    }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun run(steps: List<Step>, fromAnswer: Boolean = false) {
         if (steps.any { it.act != org.paw.app.barvis.Act.Stop } && !current()) {
             trouble = "The song or selection changed. Ask again."
             reply = null
@@ -111,7 +117,13 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
             return
         }
         when (val d = host.run(steps)) {
-            is Done.Yes -> { onClose(); d.say?.let(host.say) }
+            is Done.Yes -> {
+                if (fromAnswer && topic != null && onMinimize != null && steps.all { it.act.inSong } && !host.taking()) {
+                    focusManager.clearFocus()
+                    current = host.guard()
+                } else onClose()
+                d.say?.let(host.say)
+            }
             is Done.Not -> { trouble = d.why; reply = null }
             Done.Elsewhere -> { trouble = "I can't do that from here"; reply = null }
         }
@@ -124,7 +136,10 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
             else barvis.reply(line, host.where, host.names, host.next, host.taking())
         request = line
         BarvisHome.last = Miss(line.trim(), host.where, r.took)
-        if (r.go.isNotEmpty()) run(r.go) else reply = r
+        if (r.go.isNotEmpty()) run(r.go) else {
+            reply = r
+            if (r.took.startsWith("how:") && onMinimize != null) focusManager.clearFocus()
+        }
     }
     fun listen() {
         val e = ears ?: return
@@ -145,6 +160,9 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp).testTag("barvis"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Barvis", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+            if (topic != null && onMinimize != null && !lit) {
+                AppButton("Minimize", { onMinimize(topic) }, Modifier.testTag("barvis-minimize"))
+            }
             IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Close Barvis" })
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.corner)).background(Colors.well), verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +186,7 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         if (r != null) {
             r.title?.let { Text(it, style = NameStyle) }
             Text(r.text, style = text, modifier = Modifier.testTag("barvis-answer"))
-            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap(::run) { reply = explain(it) } })
+            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap({ run(it, fromAnswer = true) }) { reply = explain(it) } })
         }
         if (!lit && (r?.examples == true || r == null && trouble == null)) Examples(host.where) { words = it; ask(it) }
         if (!lit && words.isNotBlank() && r == null) AppButton("Ask Barvis", { ask(words, heard.isNotEmpty()) })

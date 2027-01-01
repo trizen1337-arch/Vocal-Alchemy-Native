@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -245,6 +246,33 @@ fun SongScreen(
         val compact = maxWidth < COMPACT_WIDTH
         val short = maxHeight < SHORT_HEIGHT
         val panel = ui.panel
+        val side = maxWidth >= 1120.dp
+        val cardHeight = maxHeight * 0.40f
+        @Composable
+        fun Assistant(modifier: Modifier) {
+            BarvisCard(
+                BarvisHost(
+                    Where.Song, run = { doSteps(it) }, say = { controller.message = it }, names = names, next = { controller.whatNext() },
+                    taking = { controller.taking }, send = onMiss, ears = ears,
+                    project = controller,
+                    guard = {
+                        val before = controller.song
+                        val track = controller.selectedTrack
+                        val clip = controller.selectedClip
+                        val valid = { before === controller.song && track == controller.selectedTrack && clip == controller.selectedClip }
+                        valid
+                    },
+                ),
+                onClose = { ui.barvisHelp = null; ui.barvisOpen = false },
+                modifier = modifier.background(Colors.panel).padding(top = 6.dp),
+                listening = ui.barvisListens,
+                how = ui.barvisHelp,
+                onMinimize = { ui.barvisHelp = it; ui.barvisOpen = false },
+            )
+        }
+        LaunchedEffect(controller.taking) {
+            if (controller.taking) ui.barvisOpen = false
+        }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, onShareBeat, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
@@ -302,6 +330,7 @@ fun SongScreen(
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
                     PanelHost(controller, ui, compact, onOpenSettings, Modifier.width(PANEL_W).fillMaxHeight())
                 }
+                if (ui.barvisOpen && side) Assistant(Modifier.width(PANEL_W).fillMaxHeight())
             }
 
             // The open clip tool belongs to the timeline; a panel over it hides it.
@@ -311,6 +340,7 @@ fun SongScreen(
             } else if (ui.mode == SongMode.Tracks && panel == null) {
                 TimingHint(controller, ui)
             }
+            if (ui.barvisOpen && !side) Assistant(Modifier.fillMaxWidth().heightIn(max = cardHeight))
             TransportBar(controller, ui, motion, short)
         }
         controller.shared?.let { desk ->
@@ -340,28 +370,6 @@ fun SongScreen(
             Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Colors.panel).testTag("add-window")) {
                 Box(Modifier.matchParentSize().blockTouches())
                 AddCard(controller, ui, short, Modifier.navigationBarsPadding())
-            }
-        }
-        if (ui.barvisOpen) {
-            // A tap beside the card closes it.
-            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.barvisOpen = false })
-            Box(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 520.dp).clip(RoundedCornerShape(22.dp)).background(Colors.panel)) {
-                Box(Modifier.matchParentSize().blockTouches())
-                BarvisCard(
-                    BarvisHost(
-                        Where.Song, run = { doSteps(it) }, say = { controller.message = it }, names = names, next = { controller.whatNext() },
-                        taking = { controller.taking }, send = onMiss, ears = ears,
-                        project = controller,
-                        guard = {
-                            val before = controller.song
-                            val track = controller.selectedTrack
-                            val clip = controller.selectedClip
-                            val valid = { before === controller.song && track == controller.selectedTrack && clip == controller.selectedClip }
-                            valid
-                        },
-                    ),
-                    onClose = { ui.barvisOpen = false }, modifier = Modifier.padding(top = 6.dp), listening = ui.barvisListens,
-                )
             }
         }
     } }
@@ -549,8 +557,13 @@ private fun SongTopBar(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
-    Box(Modifier.fillMaxWidth().height(if (short) 48.dp else 56.dp).background(Colors.panel)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(Colors.panel)) {
+        val split = maxWidth < 500.dp
+        val showName = split || maxWidth >= 920.dp
+        val bar = if (short) 48.dp else 56.dp
         val editing = renaming
+        Column {
+        Box(Modifier.fillMaxWidth().height(bar)) {
         if (editing != null) {
             Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 NameField(editing, { renaming = it }, Modifier.weight(1f))
@@ -569,9 +582,9 @@ private fun SongTopBar(
             IconButton(ChevronLeftGlyph, onClick = onBack, size = 48.dp, modifier = Modifier.semantics { contentDescription = "Back" })
             // The name has room only in a wide window; on a phone held upright
             // it heads the menu.
-            if (short) Text(song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+            if (showName) Text(song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (split) 120.dp else 180.dp))
         }
-        Box(Modifier.align(Alignment.Center)) { ModePill(ui, if (short) 40.dp else 46.dp) }
+        if (!split) Box(Modifier.align(Alignment.Center)) { StudioTabs(ui, short) }
         Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 IconButton(
@@ -650,7 +663,7 @@ private fun SongTopBar(
                         text = { Text("Ask Barvis", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.barvisListens = false; ui.barvisOpen = true },
                         trailingIcon = if (spoken && quiet) ({
-                            IconButton(MicGlyph, tint = Colors.accent, glyphSize = 18.dp, onClick = { menuOpen = false; ui.barvisListens = true; ui.barvisOpen = true }, modifier = Modifier.semantics { contentDescription = "Speak to Barvis" })
+                            IconButton(MicGlyph, tint = Colors.accent, glyphSize = 18.dp, onClick = { menuOpen = false; ui.barvisHelp = null; ui.barvisListens = true; ui.barvisOpen = true }, modifier = Modifier.semantics { contentDescription = "Speak to Barvis" })
                         }) else null,
                         modifier = Modifier.testTag("ask-barvis"),
                     )
@@ -674,6 +687,22 @@ private fun SongTopBar(
             },
             contentAlignment = Alignment.Center,
         ) { Text("NOT SAVED. Tap to try again", style = ButtonStyle.copy(color = Colors.red)) }
+    }
+        if (split && editing == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { StudioTabs(ui, short) }
+        }
+    }
+}
+
+@Composable
+private fun StudioTabs(ui: SongUi, short: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ModePill(ui, if (short) 40.dp else 46.dp)
+        HSpace(4.dp)
+        AppButton(if (ui.barvisHelp != null && !ui.barvisOpen) "BARVIS +" else "BARVIS", {
+            ui.barvisListens = false
+            ui.barvisOpen = !ui.barvisOpen
+        }, Modifier.testTag("studio-barvis").semantics { contentDescription = if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis" },
+            accent = Colors.accent, filled = ui.barvisOpen, padding = 8.dp, height = 44.dp)
     }
 }
 
