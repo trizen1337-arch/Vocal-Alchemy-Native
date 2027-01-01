@@ -1,6 +1,7 @@
 // The picture lessons on the website: no way there while they are off, and a finger, a button or a key goes through them.
 // The studio's list of files is made up here from the app's own, so this runs without the studio being built.
 //   node test/lessons-browser.js chromium /tmp/look
+// The pictures it takes are printed by tools/contact_sheet.py.
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
