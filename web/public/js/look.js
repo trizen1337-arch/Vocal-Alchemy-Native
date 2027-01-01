@@ -136,6 +136,9 @@ export function Emblem({ picture, name = '', size = 48, hiring, glyph, onClick }
 }
 export const Tick = ({ size = 16 }) => html`<svg class="tick" width=${size || undefined} height=${size || undefined} viewBox="0 0 24 24" role="img" aria-label="Verified"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" fill="var(--on)"/><path d="M8.2 12.2 11 15l5-5.4" fill="none" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const Name = ({ person, className = 'title', tick = 0 }) => html`<span class=${cx('name', className)}><span class="cut">${label(person)}</span>${person?.verified && html`<${Tick} size=${tick || null}/>`}</span>`;
+/** Under a name: who runs the place, then what they wear, then that they're new, then their handle. */
+export const Standing = ({ person: p }) => (p.staff ? html`<span class="tiny standing" style=${`color:${p.staff === 'admin' ? 'var(--text)' : 'var(--on)'}`}><${Icon} g="Shield" size=${12}/>${p.staff === 'admin' ? 'Admin' : 'Mod'}</span>`
+  : p.title?.name ? html`<span class="tiny standing" style=${`color:${rimOf(p.title)}`}>${spoken(p.title)}</span>` : html`<span class="tiny" style=${p.rookie ? 'color:var(--green)' : ''}>${p.rookie ? 'New here' : `@${p.handle}`}</span>`);
 export const Tag = ({ text, color, icon }) => html`<span class="tag" style=${`color:${color}`}>${icon && html`<${Icon} g=${icon} size=${12}/>`}${text}</span>`;
 export const FameTag = ({ text, icon }) => html`<span class="fame"><${Icon} g=${icon} size=${13}/>${text}</span>`;
 

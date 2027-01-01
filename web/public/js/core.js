@@ -512,12 +512,13 @@ class Session extends Store {
   };
   pulse = async () => {
     if (!this.signedIn || this.me.young) return;
-    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1'));
+    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1&titles=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;
     this.unreadActivity = p.activity || 0;
     if (this.me) this.me = { ...this.me, credits: p.credits ?? this.me.credits };
     this.emit();
+    if (p.titles) this.onTitles?.();
     // There is a line: whatever was heard without one goes out now.
     this.onPulse?.();
   };
