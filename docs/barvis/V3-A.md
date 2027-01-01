@@ -180,3 +180,20 @@ Android uses `app/src/main/kotlin/org/paw/app/{social/BarvisSocial,ui/BarvisStud
 | Cannot.OtherWords | W | W | W | W | Local |
 | Cannot.Download | W | W | W | W | Closed |
 | Cannot.Orchestra | W | W | W | W | Local |
+
+## DX-BV3-A01–A04 task record
+
+**IMPLEMENTED** by Codex on `codex/barvis-v3-a`. No numeric usage ceiling supplied. Base verified against GitHub before editing. Claude's teens-and-join, tutorial pictures and the separate Studio check remained separate. No age settings, accounts, enrollment, rooms, reviews, model assets, recording engine or feature flags changed. No merge or deployment approval.
+
+| Task | Implementation commit | Scope and evidence |
+|---|---|---|
+| A01 | `6a61a45c5af918606abdd2a48c43e87d3783bbab` | Matrix above covers 97 actions (40 in songs), 60 answers and 13 limitations. |
+| A02 | `ffe33a911eb0c264c8fe1d93f5f4a45e55278b4d` | Host-dependent answers in Barvis, HowTo, Talk, patches.mjs and ear exports. Website checks desktop bridge support. Studio requires installed inserts. No launch button. |
+| A03 | `d50e9d154bee7bca91a736ad82d312a81571dddc` | Targets, Barvis and BarvisStudio. Exact names, selected IDs, unique roles and unambiguous clips. No unknown-audio lead fallback. Instrumentals get arrangement and mixer options. |
+| A04 | `3c99d797462ed0cca7ee0a01b834f0697ed6fa20` | Talk, Targets, BarvisCard, BarvisStudio, SongScreen, BarvisSocial, MainActivity, WebStudio, barvis.js, door.js and studio/studio.js. Also routes explicit VST questions ahead of trained generic Effects matches. Tests in FoundationTest, BarvisSnapshots and web/test/barvis.test.js. |
+
+**Safety choices.** Confirm Retake through the existing dialog. One mixer edit per request. Undo remains one existing controller operation per edit. A partially completed chain reports prior outcomes and stops at refusal. Ask again inside a shared project when the open is deferred. Pending steps belong only to their destination controller. A requested recording is not proof of a saved take. Explicit literal names are supported for direct mute, unmute, solo and turn up/down forms. Unknown or ambiguous requests may require selecting a track manually. Precise dB commands remain outside this phase.
+
+**Executed locally on A04 sources.** Standalone Kotlin 2.2.21, JDK 21 and JUnit 4.13.2. Compiled the shared barvis package plus Phrases and the following four suites, then from app ran `java -cp "$CP" org.junit.runner.JUnitCore org.paw.app.barvis.{BarvisTest,HowToTest,TalkTest,FoundationTest}`. 32 passed, zero failed or skipped. Compiled the same package plus listener and web/studio/ear/src/Exports.kt with K2JSCompiler and the JS stdlib, then ran `BARVIS_TEST_MODULE=/tmp/bvjsout/barvis.mjs node web/test/barvis.test.js`. Four passed, zero failed or skipped, including all 486 kept lines, mocked host changes and partial failure. These temporary compiler paths are local only. `node web/studio/sync.mjs` synchronized 139 files. Node syntax checks on all three changed runtime JS files and `git diff --check` passed.
+
+**Open checks.** No Android SDK here. Full Compose Studio, installed Android, Windows, real VST3, USB, speech handback and two-account collaboration are unverified. No live inference. Source sync is not a client build. The next checkpoint is to run `tools/unit_tests.sh` in the Android validation environment, including all three new BarvisSnapshots checks, and run `node web/test/barvis-song.js /tmp/look chromium` with a built site. Exercise failed opens, selection changes during speech, Retake cancellation and undo on device. Verify the Windows insert host present and absent. Keep youth access off pending separate server capability, legal and founder review. Stop before B.
