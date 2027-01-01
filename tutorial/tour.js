@@ -217,16 +217,18 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await take(); await tap(176, 764, 1500);
     const fx = async (name) => { await slide(200, 290, 4000); await tap(358, 289, 1100); await tap(130, 229, 500); await page.keyboard.type(name, { delay: 15 }); await wait(800); await tap(150, 343, 1500); }, off = () => tap(85, 829, 1200);
     lesson('13', 'Fix a problem', 'Tap Effects, then Add, and type the name you see here.');
-    const all = [12, 334, 388, 46];
-    for (const [say, more, name] of [
-      ['Noise between your words? Noise gate.', 'It goes silent when you stop singing.', 'noise gate'],
-      ['Words sound muddy? Clearer.', 'Turn it up until every word is easy to hear.', 'clearer'],
-      ['Sharp S sounds? De-esser.', 'It turns down just the S and T.', 'de-esser'],
-      ['Some words too loud, some too quiet? Leveller.', 'It brings them closer together.', 'leveller'],
-      ['Voice sounds thin? Doubler.', 'It adds a second you on each side.', 'doubler'],
-      ['Sounds too dry? Reverb.', 'Small for a room, big for a hall.', 'from a small room'],
-    ]) await step(say, more, all, { before: 0, act: off, after: 300, look: (await fx(name), undefined) });
-    await tap(386, 246, 900); await peek('f-closed'); await tap(60, 140, 900); await peek('f-beat'); await tap(176, 764, 1500); await peek('f-beatfx'); await slide(200, 290, 4000); await peek('f-beatend');
+    const big = [130, 412, 152, 152];
+    for (const [say, more, name, at] of [
+      ['Noise between your words? Noise gate.', 'Turn Threshold up until the noise is gone.', 'noise gate', [64, 396, 76, 108]],
+      ['Words sound muddy? Clearer.', 'Turn it up until every word is easy to hear.', 'clearer', big],
+      ['Sharp S sounds? De-esser.', 'Turn Threshold down to soften them more.', 'de-esser', [64, 428, 76, 108]],
+      ['Some words too loud, some too quiet? Leveller.', 'It brings them closer together.', 'leveller', big],
+      ['Voice sounds thin? Doubler.', 'It adds a second you on each side. Mix sets how much.', 'doubler', [270, 396, 76, 108]],
+      ['Sounds too dry? Reverb.', 'Turn Mix up for more room around your voice.', 'from a small room', [350, 394, 60, 104]],
+    ]) { await fx(name); await step(say, more, at, { before: 0, act: off, after: 300 }); }
+    await tap(386, 224, 1200); await tap(60, 116, 900); await tap(176, 764, 1500); await peek('f-beatfx'); await tap(206, 430, 1200); await peek('f-beatadd');
+    await tap(130, 229, 500); await page.keyboard.type('make room', { delay: 15 }); await wait(800); await tap(150, 343, 1500);
+    await step('Beat covers your voice? Make room, on the beat.', 'Tap your beat first. It steps back while you sing.', [64, 428, 76, 108], { before: 0, act: async () => {} });
   },
   async fxkinds() {
     await take(); await tap(176, 764, 1500); await slide(200, 290, 4000); await tap(358, 289, 1200);
@@ -237,8 +239,8 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await kind('Dynamics: evens out loud and quiet.', 'Makes a voice steady, or a beat hit harder.', 358, 90);
     await slide(200, 278, 400);
     await kind('Space and echo: puts a room around it.', 'A little goes a long way.', 90, 130);
-    await kind('Grit: makes it rough.', 'From warm tape to a broken speaker.', 192, 56);
-    await kind('Movement: makes it sway.', null, 277, 96);
+    await kind('Grit: makes it rough.', 'From warm tape to a broken speaker.', 180, 60);
+    await kind('Movement: makes it sway and swirl.', null, 265, 100);
     await slide(200, 278, 4000);
     await kind('Voices: higher, deeper, or more of you.', 'Harmony adds singers in the key of your song.', 108, 76);
     await kind('On the beat: chops it up in time.', null, 206, 106);
@@ -251,12 +253,20 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('Good drums, wrong tune? Tap New melody.', 'The drums and chords stay.', [16, 503, 184, 74], { act: async () => roll(108, 540) });
     await step('Good tune, wrong drums? Tap New drums.', 'The melody and chords stay.', [210, 503, 186, 74], { act: async () => roll(303, 540) });
     await step('Want it a little different? Tap Close variation.', null, [210, 417, 186, 76], { act: async () => roll(303, 455) });
-    await step('Liked the last one more? Tap The one before.', null, [270, 8, 134, 40], { act: async () => roll(345, 27) });
+    await step('Liked the last one more? Tap The one before.', null, [274, 7, 124, 40], { act: async () => roll(345, 27) });
     await step('Pick how long it is.', 'Loop is a few bars. Full song has verses and hooks.', [12, 588, 388, 46], { act: async () => {} });
-    await step('Done? Tap Open in the studio.', 'Or share it as a beat, so others can sing on it.', [[16, 804, 184, 52], [210, 804, 186, 52]], { act: async () => {} });
+    await step('Done? Tap Open in the studio.', 'Or share it as a beat, so others can sing on it.', [210, 804, 186, 52], { act: async () => {} });
     lesson('16', 'Shape your beat', 'Set the mood, the speed and the key yourself.');
     await step('Tap Shape it.', null, [14, 641, 384, 54], { after: 900 });
-    for (let n = 1; n <= 9; n++) { await slide(206, 600, 0, 300, 500); await peek(`m-shape${n}`, 100); }
+    await slide(206, 600, 0, 600, 900);
+    await step('Keep what you love: tap Lock.', 'Then tap Another. Only the rest changes.', [344, 170, 54, 236], { act: async () => {} });
+    await step('Pick a mood.', 'Dark, warm, bright and more. Slide sideways to see them.', [10, 608, 392, 44], { act: async () => {} });
+    await slide(206, 600, 0, 300, 900);
+    await step('Set the energy, from calm to all out.', 'Complexity, below it, sets how busy it gets.', [12, 407, 388, 46], { act: async () => {} });
+    await step('Set the speed and the key.', 'BPM is the speed. Not sure of the key? Leave it on Any.', [[12, 608, 166, 44], [10, 693, 392, 42]], { act: async () => {} });
+    await slide(206, 600, 0, 300, 900);
+    await step('Putting a voice on it? Say which kind.', 'The verses leave more room for it.', [12, 591, 388, 46], { act: async () => {} });
+    await step('Mix in a second style.', 'Your drums keep the first one.', [10, 693, 392, 42], { act: async () => {} });
   },
   async bmplay() {
     await home(); await nav.plus.click(); await wait(900); await vis(page.getByRole('button', { name: /^Make a beat/ })).click(); await made(); await wait(1500);
@@ -264,20 +274,20 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     lesson('17', 'Play drums with your fingers', 'Open your beat in the studio first.');
     await step('Tap Beats.', null, S.beats, { after: 1400 });
     await step('Tap Pads.', null, [282, 64, 50, 36], { after: 1000 });
-    await step('Press the green play button, then tap along.', 'Every pad is a drum. Your taps join the beat.', [[354, 112, 50, 42], [4, 294, 404, 366]], { tapOn: 0, act: async () => { await tap(378, 132, 900); for (const [x, y] of [[50, 337], [150, 337], [50, 337], [250, 337]]) await tap(x, y, 350); await peek('m-playing', 0); await tap(378, 132, 900); } });
+    await step('Press the green play button, then tap along.', 'Every pad is a drum. Your taps join the beat.', [[354, 112, 50, 42], [4, 294, 404, 366]], { tapOn: 0, act: async () => { await tap(378, 132, 900); for (const [x, y] of [[50, 337], [150, 337], [50, 337], [250, 337]]) await tap(x, y, 350); await peek('m-playing', 0); await tap(378, 132, 4500); } });
     await step('Keep Tidy on. It fixes your timing.', null, [352, 164, 52, 42], { act: async () => {} });
     await step('Want other drums? Tap the name of the kit.', null, [4, 112, 108, 40], { after: 1300 });
-    await step('Tap a kit to try it.', 'The beat stays the same.', [12, 306, 388, 66], { act: async () => { await tap(200, 340, 1300); await peek('m-kit'); await tap(386, 82, 900); } });
-    await peek('m-afterkit');
+    await step('Tap a kit to try it.', 'The beat stays the same.', [12, 310, 388, 66], { act: async () => { await tap(200, 340, 1300); await tap(386, 82, 900); } });
     await step('Tap Sound to change one drum.', null, [344, 64, 60, 36], { after: 1000 });
-    await step('Turn Pitch, or tap Change for another sound.', null, [[26, 412, 110, 80], [330, 228, 78, 40]], { act: async () => {} });
+    await step('Turn Pitch, or tap Change for another sound.', null, [[68, 416, 70, 96], [268, 228, 78, 42]], { act: async () => {} });
     await tap(255, 82, 1000);
     lesson('18', 'Build a song from parts', 'Each part, like a verse or a hook, is a pattern.');
-    await step('Tap the name of the pattern.', null, [112, 113, 106, 38], { after: 1000 });
+    await step('Tap the name of the pattern.', null, [136, 113, 106, 38], { after: 1000 });
     await step('Tap a part to open it.', 'The green number says how often your song plays it.', [2, 208, 408, 48], { after: 1200 });
-    await peek('m-part'); await tap(165, 132, 900);
-    await step('Tap Copy to make a new version.', null, [108, 454, 92, 42], { after: 1200 });
-    await peek('m-copied'); await tap(165, 132, 900); await peek('m-list');
+    await tap(165, 132, 900);
+    await step('Tap Copy to make a new version.', 'The old one stays as it is.', [108, 456, 92, 42], { after: 1200 });
+    await step('Tap boxes to change it.', null, [7, 232, 398, 42], { act: async () => { for (const n of [4, 12, 14]) await tap(86 + n * 20.75, 253, 200); } });
+    await step('Tap Place.', 'Your new part goes in where the drums end.', [8, 681, 396, 42], { act: async () => {} });
   },
   async walk() {
     lesson('x', 'spots', '');

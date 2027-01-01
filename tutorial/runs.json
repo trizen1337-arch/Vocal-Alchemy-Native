@@ -2,25 +2,31 @@
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
-"dpr": "1",
+"dpr": "3",
 "parts": "fxsay,fxadd"
 },
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
-"dpr": "1",
-"parts": "fxfix,fxkinds"
+"dpr": "3",
+"parts": "fxfix"
 },
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
-"dpr": "1",
+"dpr": "3",
+"parts": "fxkinds"
+},
+{
+"script": "tour",
+"ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+"dpr": "3",
 "parts": "bmchange"
 },
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
-"dpr": "1",
+"dpr": "3",
 "parts": "bmplay"
 }
 ]
