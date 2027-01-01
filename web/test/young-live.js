@@ -48,6 +48,7 @@ try {
   say('tabs:', (await kid.locator('nav.bottombar button').allInnerTexts()).join(', ')); await shot(kid, 'songs');
   const bar = kid.locator('nav.bottombar'), write = async (t) => { await kid.getByLabel('Message', { exact: true }).tap(); await kid.getByLabel('Message', { exact: true }).fill(t); await kid.getByRole('button', { name: 'Send', exact: true }).tap(); };
   await bar.getByRole('button', { name: 'Chat', exact: true }).tap();
+  await kid.getByRole('button', { name: 'Got it, open the chat', exact: true }).tap();
   await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'rules');
   const rules = kid.getByRole('button', { name: 'Accept house rules', exact: true });
   if (await rules.count()) { say('house rules asked first'); await rules.tap(); await rules.waitFor({ state: 'detached' }); await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'refused'); }

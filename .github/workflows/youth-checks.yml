@@ -40,3 +40,18 @@ jobs:
         run: cd web && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/identity-browser.js && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/google-handoff-browser.js
       - if: ${{ !cancelled() }}
         run: cd web && node --no-warnings test/flows.js chromium 'join, write'
+  # The pictures of the lessons for under 18, read from the log (docs/lessons.md). Only with [pictures] in the message.
+  pictures:
+    if: contains(github.event.head_commit.message, '[pictures]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
+      - run: python3 web/test/pictures/town.py social/worker/demo/town.js && node --no-warnings web/test/young-tour.js /tmp/pictures
+      - if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/pictures/print.py /tmp/pictures

@@ -114,13 +114,32 @@ try {
   await api('POST', '/v1/me/rules', member.token, { version, accepted: true });
   await api('POST', '/demo/room', null, {});
   await bar.getByRole('button', { name: 'Chat', exact: true }).click();
+  // What keeps them safe comes before the first look at the chat, and not again.
+  await kid.getByText('Before you chat', { exact: true }).waitFor();
+  assert.equal(await kid.getByLabel('Message', { exact: true }).count(), 0);
+  await shot(kid, 'before');
+  await kid.getByRole('button', { name: 'Got it, open the chat', exact: true }).click();
   await kid.getByLabel('Message', { exact: true }).fill('add me on snap');
   await kid.getByRole('button', { name: 'Send', exact: true }).click();
   await kid.getByText(/Leave out links, phone numbers/).waitFor();
   await kid.getByLabel('Message', { exact: true }).fill('Anyone need a hook?');
   await kid.getByRole('button', { name: 'Send', exact: true }).click();
   await kid.getByText('Anyone need a hook?', { exact: true }).first().waitFor();
-  await shot(kid, 'chat'); await shot(parent, 'parent');
+  await kid.waitForTimeout(3500); await shot(kid, 'chat'); await shot(parent, 'parent');
+  // A grown-up says something odd: two taps report it, and a third makes them go away.
+  const { rooms } = await api('GET', '/v1/young/rooms', member.token), [, adultToken] = Object.entries(town.tokens).find(([h]) => h !== 'sots');
+  await api('POST', `/v1/rooms/${rooms[0].id}/join`, adultToken, {});
+  await api('POST', `/v1/rooms/${rooms[0].id}/messages`, adultToken, { body: 'So where do you live?' });
+  await kid.reload(); await bar.getByRole('button', { name: 'Chat', exact: true }).click();
+  await kid.locator('.bub', { hasText: 'So where do you live?' }).click();
+  await shot(kid, 'message');
+  await kid.getByRole('button', { name: 'Report it', exact: true }).click();
+  await kid.getByRole('button', { name: 'It asks who I am or where I live', exact: true }).click();
+  await kid.getByText('Thank you. We got it', { exact: true }).waitFor();
+  await kid.getByText(/tell your parent or another grown-up you trust.*Call 911/).waitFor();
+  await shot(kid, 'reported');
+  await kid.getByRole('button', { name: /^Hide everything from / }).click();
+  await kid.locator('.bub', { hasText: 'So where do you live?' }).waitFor({ state: 'detached' });
   // And taken back.
   await parent.getByRole('button', { name: 'Take back my yes', exact: true }).click();
   await parent.getByRole('button', { name: 'Take it back', exact: true }).click();

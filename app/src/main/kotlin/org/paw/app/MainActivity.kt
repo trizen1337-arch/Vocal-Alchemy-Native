@@ -69,6 +69,8 @@ private sealed interface Nav {
     /** Both lead back to where they were opened: the settings, or the songs. */
     data class Problem(val back: Nav, val fault: Fault? = null) : Nav
     data class Credits(val back: Nav) : Nav
+    /** The picture lessons, from the songs, a song or the settings. */
+    data class Lessons(val back: Nav) : Nav
 }
 
 /** How long after the last change of devices the sound is opened anew. */
@@ -632,6 +634,8 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                // Lessons on posting and judging are for who can do that.
+                val lessons: (() -> Unit)? = if (social.young == null && remember { org.paw.app.social.Lessons.shown(applicationContext) }) ({ nav = Nav.Lessons(nav) }) else null
                 when (val here = nav) {
                     Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
@@ -665,6 +669,7 @@ class MainActivity : ComponentActivity() {
                         onMakeBeat = { openBeats() },
                         onFindBeat = { social.open(org.paw.app.social.Route.Beats()) },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                        onLessons = lessons,
                         leftBehind = if (rescueLater) emptyList() else leftBehind,
                         oldApp = oldApp,
                         rescue = rescue,
@@ -707,6 +712,7 @@ class MainActivity : ComponentActivity() {
                                 tl = songTimeline,
                                 onBack = { leaveSong() },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                                onLessons = lessons,
                                 onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
                                 onShareBeat = if (social.signedIn && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { social.shareBeat(b) } }) else null,
                                 elsewhere = { steps ->
@@ -764,6 +770,7 @@ class MainActivity : ComponentActivity() {
                             onBringSongs = if (c == null) ({ bringSongs() }) else null,
                             onProblem = { nav = Nav.Problem(here) },
                             onCredits = { nav = Nav.Credits(here) },
+                            onLessons = lessons,
                         )
                     }
 
@@ -772,6 +779,11 @@ class MainActivity : ComponentActivity() {
                         // Reported over a song: how its sound was set up says a lot.
                         val sound = remember(here) { controller?.let { c -> soundOf(c) } }
                         org.paw.app.social.ProblemPage(social, { nav = here.back }, here.fault, sound)
+                    }
+
+                    is Nav.Lessons -> {
+                        BackHandler { nav = here.back }
+                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back })
                     }
 
                     is Nav.Credits -> {

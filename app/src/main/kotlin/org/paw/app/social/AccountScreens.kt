@@ -386,6 +386,7 @@ fun SettingsPage(session: SocialSession) {
             MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", detail = p.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) }
             session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
             Section("Help")
+            if (remember { Lessons.shown(context) }) MenuRow("Lessons", Glyph.Help, about = "How to use Deivox, in pictures", arrow = true) { session.open(Route.Lessons) }
             MenuRow("Android beta", Glyph.Info) { beta = true }
             MenuRow("Report a problem", Glyph.Info, about = "Something broke, or isn't right", arrow = true) { session.open(Route.Problem) }
             MenuRow("House rules", Glyph.Shield) { openLink(context, session.api.url("/rules")) }

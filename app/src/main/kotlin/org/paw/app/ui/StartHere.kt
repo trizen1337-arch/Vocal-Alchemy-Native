@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun StartHere(
     onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile: () -> Unit, onMakeBeat: (() -> Unit)?, onFindBeat: (() -> Unit)?,
-    library: StudioLibraryState?, modifier: Modifier,
+    library: StudioLibraryState?, onLessons: (() -> Unit)?, modifier: Modifier,
 ) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
     Column(
         Modifier.weight(1f).widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -44,12 +44,19 @@ internal fun StartHere(
         Way(MicGlyph, Colors.red, "Sing or rap on a beat", if (onFindBeat != null) "Pick a beat, then record over it" else "Add a beat you have, then record over it", "start-sing", onClick = onFindBeat ?: onCreateVocal)
         onMakeBeat?.let { Way(PadsGlyph, Colors.on, "Make a beat", "Pick a style, then change what you like", "make-a-beat", onClick = it) }
         Way(PlusGlyph, Colors.accent, "Start empty", "Add your voice, instruments or drums", "start-empty", onClick = onCreate)
+        onLessons?.let { LessonsButton("New here? See the lessons", it) }
     }
     library?.status?.let { Text(it, style = DimStyle, modifier = Modifier.padding(bottom = 8.dp)) }
     Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         AppButton("Open a project file", accent = Colors.dim, height = Dimens.touchBig, modifier = Modifier.weight(1f), onClick = onOpenFile)
         if (library != null) AppButton(if (library.signedIn) "Start a collab" else "Sign in", accent = Colors.dim, height = Dimens.touchBig, modifier = Modifier.weight(1f), onClick = library.onStart)
     }
+}
+
+/** The way to the picture lessons: quiet, under what people came for. */
+@Composable
+internal fun LessonsButton(text: String, onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    AppButton(text, onClick = onClick, accent = Colors.accent, height = 48.dp, modifier = Modifier.testTag("open-lessons"))
 }
 
 /** One way to begin: a picture, its name and what comes of it. */
