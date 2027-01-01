@@ -154,27 +154,30 @@ export const COVERS = [
   'Deivox keeps their handle, a scrambled password, their age group, the songs they keep and post, and what they write in the chat. Their birthday is not kept. My email address is kept only in a scrambled form.',
   'I can change any of this, take my yes back or delete the account at any time.',
 ];
-// Out of the address bar at once, so that it isn't passed on with it.
+// Out of the address bar at once, so that it isn't passed on with it. This one tab keeps it, because a phone loads a tab again when somebody comes back to it.
+const KEPT = 'dvx.parent';
 let key = location.pathname.startsWith('/parent') ? /[#&]k=([\w-]+)/.exec(location.hash)?.[1] ?? null : null;
-if (key) history.replaceState(history.state, '', location.pathname);
+if (key) { history.replaceState(history.state, '', location.pathname); try { sessionStorage.setItem(KEPT, key); } catch {} }
+else if (location.pathname.startsWith('/parent')) try { key = sessionStorage.getItem(KEPT); } catch {}
+const forget = () => { key = null; try { sessionStorage.removeItem(KEPT); } catch {} };
 const asParent = (path, more = {}) => api.post(path, { key, ...more });
 
-function NewLink() {
+function NewLink({ over }) {
   const [f, set] = useState({ handle: '', email: '' }), on = (k) => (v) => set((o) => ({ ...o, [k]: v })), [sent, setSent] = useState(false);
   const go = () => session.call(async () => { await api.post('/v1/parent/link', { handle: f.handle.trim(), email: f.email.trim() }); setSent(true); });
   return sent ? html`<${Panel}><b class="title">Look in your mail</b><p class="small">If that address said yes for that name, a new link is on its way. Look in the spam folder too.</p><//>`
-    : html`<${Panel}><b class="title">Open the link from our mail</b><p class="small">It works for 7 days. If it's over, get a new one here.</p><${Labeled} label="Their name on Deivox" value=${f.handle} onInput=${on('handle')} max=${31}/><${Labeled} label="Your email address" type="email" value=${f.email} onInput=${on('email')} max=${254}/><${Push} text="Send me a new link" disabled=${!f.handle.trim() || !/^\S+@\S+\.\S+$/.test(f.email.trim())} onClick=${go}/><//>`;
+    : html`<${Panel}><b class="title">${over ? "This link doesn't work any more" : 'Open the link from our mail'}</b><p class="small">${over ? 'It is older than 7 days, a newer mail took its place, or the account is gone. Look for a newer mail from us. If there is none, get a new link here.' : "It works for 7 days. If it's over, get a new one here."}</p><${Labeled} label="Their name on Deivox" value=${f.handle} onInput=${on('handle')} max=${31}/><${Labeled} label="Your email address" type="email" value=${f.email} onInput=${on('email')} max=${254}/><${Push} text="Send me a new link" disabled=${!f.handle.trim() || !/^\S+@\S+\.\S+$/.test(f.email.trim())} onClick=${go}/><//>`;
 }
 export function ParentPage() {
   const load = useLoad(key ? 'parent-link' : null, () => asParent('/v1/parent/look')), d = load.value, [yes, setYes] = useState(false), [may, setMay] = useState({ mayPost: false, mayChat: false }), [over, setOver] = useState('');
   useEffect(() => () => session.kept.delete('parent-link'), []);
   const say = (more) => session.call(async () => { const first = !d.yes; load.set(await asParent('/v1/parent/say', { agreed: true, words: WORDS, mayPost: d.mayPost, mayChat: d.mayChat, ...more })); session.say(first ? 'Thank you. The account is open' : 'Changed'); });
-  const end = (what, said) => session.call(async () => { await asParent(what); key = null; session.kept.delete('parent-link'); setOver(said); });
+  const end = (what, said) => session.call(async () => { await asParent(what); forget(); session.kept.delete('parent-link'); setOver(said); });
   const wrong = () => ask("You're not their parent?", "The account stays closed, and Deivox won't write to this address again.", "I'm not their parent", () => end('/v1/parent/no', "Thank you. We won't write to you again"));
   if (over) return html`<${Page} title="For parents"><${Scroll}><${Empty} g="Check" title=${over} body="You can close this page."/><//><//>`;
   if (!key) return html`<${Page} title="For parents"><${Scroll} className="gaps"><${NewLink}/><//><//>`;
   const switches = (v, set) => html`<${SwitchRow} bare text="May post songs" about="Only others under 18 on Deivox can hear them" on=${v.mayPost} onChange=${(x) => set({ mayPost: x })}/><${SwitchRow} bare text="May use the chat" about="Open rooms with grown-ups in them, behind a word filter" on=${v.mayChat} onChange=${(x) => set({ mayChat: x })}/>`;
-  return html`<${Page} title="For parents"><${Scroll} className="gaps">${load.failed ? html`<${NewLink}/>` : html`<${Ready} load=${load}>${() => (!d.yes
+  return html`<${Page} title="For parents"><${Scroll} className="gaps">${load.failed ? html`<${NewLink} over/>` : html`<${Ready} load=${load}>${() => (!d.yes
     ? html`<${Panel}><b class="title">@${d.handle} wants to join Deivox</b><p class="small">They said they are ${GROUPS[d.group] ?? 'under 18'}. Deivox is for recording and sharing music. Nothing opens unless you say yes.</p>${d.on ? null : html`<p class="small">Accounts for this age group are closed right now.</p>`}<//>
       ${d.on && html`<${Panel}><b class="title">What your yes covers</b><ul class="small" style="margin:0;padding-left:18px;display:grid;gap:6px">${COVERS.map((t) => html`<li key=${t}>${t}</li>`)}</ul>${switches(may, (x) => setMay((o) => ({ ...o, ...x })))}<${SwitchRow} bare text="All of this is right, and I say yes" on=${yes} onChange=${setYes}/><${Push} text="Say yes" disabled=${!yes} onClick=${() => say(may)}/><//>`}
       <div class="pad"><${Push} text="I'm not their parent" look="quiet" onClick=${wrong}/></div>`
