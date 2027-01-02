@@ -5,13 +5,10 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { start } from '../../web/test/serve.js';
 import { seed, song, takes } from '../../web/test/demosong.js';
-import { allowedRequest } from './config.mjs';
+import { allowedRequest, webRoutes as routes, needsStudio } from './config.mjs';
 
 const untilStudio = p => p.waitForFunction(() => import('/js/studio/room.js')
   .then(({room}) => room.ready && !!room.controls).catch(() => false), null, {timeout: 90000});
-const routes = { pulse:'/', radio:'/radio', profile:'/u/kaylo', cropper:'/edit-page',
-  lessons:'/lessons', library:'/studio', studio:'/studio', barvis:'/', membership:'/membership' };
-const built = new Set(['library','studio','barvis']);
 
 async function lessonRoutes(context, root, origin) {
   const dir = path.join(root,'app/src/main/assets/lessons');
@@ -53,7 +50,7 @@ async function enter(p, town, opt) {
       break;
   }
 }
-async function signature(dir) {
+export async function signature(dir) {
   const entries = await readdir(dir,{withFileTypes:true});
   return (await Promise.all(entries.map(async e => {
     const f=path.join(dir,e.name);
@@ -63,7 +60,7 @@ async function signature(dir) {
   }))).sort().join('|');
 }
 export async function preview(opt, out, root) {
-  if (built.has(opt.screen)) {
+  if (needsStudio(opt.screen)) {
     try { await stat(path.join(root,'web/public/studio/build.json')); }
     catch { throw Error('Studio bundle missing. Build once with web/studio/build.sh or use the matching local CI studio artifact.'); }
   }

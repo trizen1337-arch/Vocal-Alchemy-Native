@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deivox UI Preview</title>
+<link rel="stylesheet" href="/__preview/dashboard.css">
+<script type="module" src="/__preview/dashboard.js"></script>
+</head>
+<body>
+<header><div class="brand">Deivox <span>Developer preview</span></div><small>Local demo · Not production</small></header>
+<main>
+  <section class="controls">
+    <div class="fields">
+      <label>Screen<select id="screen"></select></label>
+      <label>Viewport<select id="size"><option value="phone">Phone</option><option value="tablet">Tablet</option><option value="desktop">Desktop</option><option value="custom">Custom</option></select></label>
+      <label id="custom-field" hidden>Width × height<input id="custom" placeholder="390x844" value="390x844"></label>
+      <label>Account<select id="member"><option value="0">Free demo</option><option value="1">Member demo</option></select></label>
+    </div>
+    <div class="actions"><button id="open" class="primary">Open web preview</button><button id="reload">Reload</button><label class="check"><input id="auto" type="checkbox" checked> Auto refresh</label></div>
+    <p id="status" role="status" aria-live="polite">Starting local demo…</p>
+  </section>
+  <section class="view" id="view" hidden>
+    <div class="view-head"><strong id="view-title"></strong><button id="fit" aria-pressed="true">Fit screen</button></div>
+    <div id="viewport"><div id="scale-box"></div></div>
+  </section>
+  <section class="remote">
+    <h2>Remote captures</h2>
+    <p>Render the selected interface on GitHub Actions. No computer or APK build needed for Android snapshots.</p>
+    <div class="fields">
+      <label>Target<select id="target"><option value="android">Android Compose</option><option value="web">Website screenshot</option><option value="studio-bundle">Studio web bundle</option></select></label>
+      <label>Capture<select id="phase"><option value="before">Before</option><option value="after">After</option></select></label>
+    </div>
+    <div class="actions"><button id="copy-run" class="primary">Copy run command</button><a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/workflows/dx-ui-preview.yml" target="_blank" rel="noopener noreferrer">Open GitHub Actions ↗</a></div>
+    <pre id="run-command"></pre>
+    <label>Completed run ID<input id="run-id" inputmode="numeric" placeholder="GitHub Actions run ID"></label>
+    <div class="actions"><button id="copy-fetch">Copy download command</button><button id="compare">Refresh comparison</button></div>
+    <pre id="fetch-command"></pre>
+    <p id="copy-status" role="status" aria-live="polite"></p>
+  </section>
+  <section class="comparison">
+    <h2>Before / after</h2>
+    <p id="compare-status">Import the successful capture artifact using the download command, then refresh.</p>
+    <div id="pairs"></div>
+  </section>
+</main>
+</body></html>

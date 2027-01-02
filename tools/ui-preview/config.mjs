@@ -1,5 +1,8 @@
 // Kept outside the public asset directory and Android main source set.
 export const screens = ['pulse', 'radio', 'profile', 'cropper', 'lessons', 'library', 'studio', 'barvis', 'membership'];
+export const webRoutes = { pulse:'/', radio:'/radio', profile:'/u/kaylo', cropper:'/edit-page',
+  lessons:'/lessons', library:'/studio', studio:'/studio', barvis:'/', membership:'/membership' };
+export const needsStudio = screen => ['library','studio','barvis'].includes(screen);
 export const presets = { phone: [412, 868], tablet: [800, 1100], desktop: [1280, 800] };
 export const androidTests = {
   studio: ['TracksSnapshots.song_portrait', 'TracksSnapshots.song_add_portrait'],
