@@ -1,5 +1,7 @@
 # Sending Deivox's mail with Cloudflare
 
+**Beta 8 decision update (Jan 2):** founder approves 13–17 enrollment for eligible jurisdictions, conditional on passing safety, sender, moderation and Play gates. See [final candidate handoff](../beta8-release/FINAL-CANDIDATE.md). The historical steps below describe prior setup, not current activation authority.
+
 Chosen by the owner on Jan 1, 2027. That was the choice of a way, not a yes to change DNS or switch anything on. The owner bought `deivox.win` at Cloudflare the same day. At 13:10 UTC they said yes to steps 2 and 3, the records and the test server. Step 4, live, isn't done and has no yes.
 
 The account's sending limits allowed any recipient on Jan 1, which fits the paid plan.
@@ -33,7 +35,7 @@ Cloudflare still keeps the recipient, the subject and the outcome, for 31 days b
 
 ## 3. The test server first
 
-**Up since Jan 1, 13:50 UTC.** Server version 1bb8fa9f (6f358a33) and since 18:03 UTC website 52b97567 (`claude/deivox-staging-site`, built from 12c7744b, with the Join button that says what is missing), database at `0051`. Before that it ran Beta 8: to go back, deploy server version 0a965754 and set `SITE` of `deivox-staging` to b701ec57. Migrations stay, Beta 8 doesn't mind them. The copying schedule is off again. A schedule that was just switched on took eleven minutes to start.
+**Up since Jan 1, 13:50 UTC.** Since 23:35 UTC server version a066838b and website 9f19a159 (`claude/deivox-staging-site`, both built from eb9bb553, with the new teen look and the lessons), database at `0051`. Before that it ran Beta 8: to go back, deploy server version 0a965754 and set `SITE` of `deivox-staging` to b701ec57. Migrations stay, Beta 8 doesn't mind them. The copying schedule is off again (checked at 23:40 UTC). A schedule that was just switched on took eleven minutes to start.
 
 How it was set up:
 

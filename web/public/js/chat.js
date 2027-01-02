@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, useEvery, api, q, isPhoto, label, ago, wholeDay, hour, count, copy } from './core.js';
 import { player } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Badge, Face, Emblem, Tick, Name, Tag, Cover, PlayDisc, Empty, Waiting, Ready, Words, MenuRow, Section, MoreMenu, Input, Labeled, InputBar, HandleInput, SheetBody, ask, askLine, act, changePicture, hash } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Badge, Face, Emblem, Tick, Name, Tag, Cover, PlayDisc, Empty, Waiting, Ready, Words, MenuRow, Section, MoreMenu, Input, Labeled, InputBar, HandleInput, SheetBody, ask, askLine, act, changePicture, nameColor } from './look.js';
 import { PersonRow } from './cards.js';
 import { report, block } from './actions.js';
 import { Shield, teamTools } from './tools.js';
@@ -77,8 +77,6 @@ function useSaid(path) {
   return s;
 }
 const canPost = (t) => t?.canPost ?? t?.canSend ?? false;
-const NAMES = ['#7FC4FF', '#FF9E94', '#C1B5FF', '#F2C76B', '#6BD8A8', '#F59ACB', '#BCD96A', '#63D2DF'];
-const nameColor = (h) => NAMES[((hash(h) % 8) + 8) % 8];
 
 const TalkTop = ({ face, to, name, about, green, end }) => html`<header class="topbar talk"><${IconButton} g="Back" label="Back" onClick=${session.back}/><a class="who plain" href=${to}>${face}<span class="grow">${name}<span class="tiny" style=${green ? 'color:var(--green)' : ''}>${about}</span></span></a>${end}</header>`;
 export function ChatPage({ id }) {

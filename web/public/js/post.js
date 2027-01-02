@@ -34,7 +34,7 @@ async function pickSound() {
   const key = `f${f.name}${f.size}${f.lastModified}`;
   return { key, name: f.name, song: titleOf(f.name), size: f.size, modified: Date.now(), blob: async () => f };
 }
-const mixed = (x) => ({ key: `x${x.id}`, mix: x.id, name: x.name, song: x.song, size: x.size, modified: x.modified, lyrics: x.lyrics, beat: x.beat, goal: x.goal, blob: x.blob });
+export const mixed = (x) => ({ key: `x${x.id}`, mix: x.id, name: x.name, song: x.song, size: x.size, modified: x.modified, lyrics: x.lyrics, beat: x.beat, goal: x.goal, blob: x.blob });
 const FILE_ABOUT = 'MP3, WAV, M4A, FLAC or OGG, from any app';
 /** Where the song comes from: the studio's mixes, or any file on the phone. */
 export function SongChoices({ onPick }) {

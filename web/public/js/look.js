@@ -93,6 +93,9 @@ const COVERS = [['7C5CFF', 'FF5C8A'], ['FF7A45', 'FFC145'], ['1FB7A6', '3A6BFF']
 /** As Java counts it, so everyone has the same colours here as in the Android app. */
 export const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; };
 export const colorsOf = (seed) => COVERS[((hash(seed || '') % 8) + 8) % 8];
+const NAMES = ['#7FC4FF', '#FF9E94', '#C1B5FF', '#F2C76B', '#6BD8A8', '#F59ACB', '#BCD96A', '#63D2DF'];
+/** The colour somebody's name has in a chat. */
+export const nameColor = (h) => NAMES[((hash(h) % 8) + 8) % 8];
 const slope = (seed) => { const [a, b] = colorsOf(seed); return `linear-gradient(135deg,#${a},#${b})`; };
 
 /** A member's sound wave, from their handle: the same everywhere, and nobody else's. The app draws it alike (Look.kt). */

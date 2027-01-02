@@ -203,7 +203,7 @@ private fun rememberSaid(session: SocialSession, path: String): Said {
 }
 
 private val NAMES = listOf(Color(0xFF7FC4FF), Color(0xFFFF9E94), Color(0xFFC1B5FF), Color(0xFFF2C76B), Color(0xFF6BD8A8), Color(0xFFF59ACB), Color(0xFFBCD96A), Color(0xFF63D2DF))
-private fun nameColor(handle: String) = NAMES[Math.floorMod(handle.hashCode(), NAMES.size)]
+internal fun nameColor(handle: String) = NAMES[Math.floorMod(handle.hashCode(), NAMES.size)]
 
 @Composable
 fun ChatPage(session: SocialSession, handle: String) {

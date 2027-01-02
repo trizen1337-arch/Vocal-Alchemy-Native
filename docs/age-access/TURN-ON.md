@@ -1,5 +1,7 @@
 # Letting 13 to 17 in: what it takes
 
+**Beta 8 decision update (Jan 2):** founder approves 13–17 enrollment for eligible jurisdictions, conditional on passing safety, sender, moderation and Play gates. See [final candidate handoff](../beta8-release/FINAL-CANDIDATE.md). The historical steps below describe prior setup, not current activation authority.
+
 January 1, 2027, second version. Branch `claude/teens-and-join`, from `release/beta8` 7312f237 (the work on `claude/beta7-ages` is in it). **All of it is off.** This is a reading of the law, mostly through a tool that summarises
 pages. It is no legal advice and no promise.
 
@@ -114,8 +116,8 @@ Only when the copy there is to let 13 to 17 in. Google's Families policy is abou
 
 1. Fill in a handle without spaces, a password twice, and a birthday that makes you 14 (typed, month first). While Join is grey, the line above it says what is missing. Then give a parent's address you can open.
 2. Open the mail. Note whether it was in spam. On its page switch on both, then say yes.
-3. Back on the first page tap **Look again**. There should be Songs, Chat, Studio and Me, and no comments, private messages or search.
-4. In the chat write "add me on snap". The house rules come up once: accept them and send it again. It should be refused. Then "anyone need a hook?" should go through.
+3. Back on the first page tap **Look again**. There should be Feed, Studio, the big +, Chat and Me, looking as Deivox does for everybody, and no comments, private messages or search. **How it works** opens the lessons: staying safe and reporting first.
+4. Tap **Chat**. "Before you chat" comes once. Write "add me on snap". The house rules come up once: accept them and send it again. It should be refused. Then "anyone need a hook?" should go through.
 
 The same way is walked by a machine with an emulated phone: `web/test/young-live.js`, started by `[staging-young]` in a commit's message.
 
@@ -124,13 +126,22 @@ The full one, in the app. About fifteen minutes, on the test server, once a send
 1. Open the app. The Google Play copy shouldn't ask about 18.
 2. Tap **Create a username-based account** and join with a date of birth that makes you 14. It should ask for a parent's email address. Give one you can open.
 3. Open the mail and its link, on another device if you can. Read the page as a parent would. Say yes with both switches off.
-4. Back in the app tap **Look again**. You should see Songs, Studio and Me, and no chats, comments, search or shop.
+4. Back in the app tap **Look again**. You should see Feed, Studio, the big + and Me, and no chats, comments, search or shop.
 5. Play a song to its end. Nothing should play after it.
-6. On the parent's page switch on **May post songs**. Close the app, open it, and post a song from the studio. It should be under **From people your age**, and not in the feed of your own account.
-7. Switch on **May use the chat**. Open the app again, then **Open the chat**. Write "add me on snap" and then "anyone need a hook?". Only the second should go through.
-8. As yourself, write something with a swear word in that room. The teen's phone shouldn't show it.
+6. On the parent's page switch on **May post songs**. Close the app, open it, and post a song from the studio. It should be at the top of New with "Under 18 too", and not in the feed of your own account.
+7. Switch on **May use the chat**. Open the app again, then tap **Chat** and read what comes first. Write "add me on snap" and then "anyone need a hook?". Only the second should go through.
+8. As yourself, write something with a swear word in that room. The teen's phone shouldn't show it. Write something harmless too: on the teen's phone tap it, **Report it**, pick why, and **Hide everything from** you. Your lines go, and the report is under Team.
 9. On the parent's page take the yes back. The song and the lines go, and the young account waits again.
 10. Turn off the internet, close the app and open it. The studio should work. Then delete the young account.
+
+## Staying safe and reporting
+
+Asked for by the owner on January 1, 2027. What is there, on the website and in the phone app:
+
+- A shield at the top of their Feed, a row under Me, Account, and the strip over the chat all say what to do, with 911 in it, and lead to the lesson on reporting.
+- "Before you chat" stands before the first look at the chat on a device.
+- A tap on a message or the flag under a song: one more tap says what is wrong and sends it, in their words ("It asks who I am or where I live"). The team gets one of its own reasons with those words as the note. Then it says to tell a grown-up, and offers to hide whoever wrote it. "It is about hurting yourself" names 988.
+- The lessons (`docs/lessons.md`) begin with these.
 
 ## Still missing
 

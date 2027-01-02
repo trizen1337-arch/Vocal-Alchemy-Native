@@ -38,7 +38,7 @@ class YoungAccessTest {
             assertFalse(youngAllows(waiting, route))
             assertFalse(youngAllows(open, route))
         }
-        for (route in listOf(Route.Shelf, Route.Problem, Route.Security, Route.Credits))
+        for (route in listOf(Route.Shelf, Route.Problem, Route.Security, Route.Credits, Route.Lessons(), Route.Lessons("report")))
             assertTrue(youngAllows(waiting, route))
         assertFalse(youngAllows(waiting, Route.YoungPost))
         assertTrue(youngAllows(open, Route.YoungPost))

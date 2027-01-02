@@ -39,6 +39,21 @@ object MailTown : Town() {
     }
 }
 
+/** With teens let in, which they are nowhere else, and one of them signed in: 14, with a parent's yes to posting and the chat. */
+object YoungTown : Town() {
+    private val token: String by lazy {
+        val c = URL("$url/demo/young").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        JSONObject(c.inputStream.bufferedReader().readText()).getString("token")
+    }
+    fun session(): SocialSession {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ctx.getSharedPreferences(SocialSession.FILE, Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("token", token).commit()
+        return SocialSession(ctx, MainScope(), prefs, url)
+    }
+}
+
 open class Town(private vararg val how: String) {
     private val world: JSONObject by lazy {
         val script = File("../social/worker/demo/serve.js").canonicalFile

@@ -17,7 +17,7 @@ const roomById = async (env, id) => (await env.DB.prepare(`SELECT id, name FROM 
 /** GET /v1/young/rooms */
 export async function rooms(request, env) {
   await requireUser(request, env);
-  const { results } = await env.DB.prepare(`SELECT id, name FROM rooms WHERE ${ROOM} ORDER BY created_at`).all();
+  const { results } = await env.DB.prepare(`SELECT id, name FROM rooms WHERE ${ROOM} ORDER BY created_at, id DESC`).all();
   return privateJson({ rooms: results });
 }
 

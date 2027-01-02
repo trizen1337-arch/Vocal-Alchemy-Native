@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'claude/teens-and-join', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'integration/beta8-founder-testing', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'claude/beta8-candidate', 'claude/beta8-final-candidate', 'claude/teens-and-join', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'integration/beta8-founder-testing', 'opencode/profile-image-editor']
     paths: ['social/**', 'desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -387,7 +387,7 @@ jobs:
       WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
   browser-bundle:
     needs: [tests, studio]
-    if: github.ref == 'refs/heads/codex/desktop-web-polish' || github.ref == 'refs/heads/integration/deivox-release-consolidation'
+    if: github.ref == 'refs/heads/codex/desktop-web-polish' || github.ref == 'refs/heads/integration/deivox-release-consolidation' || github.ref == 'refs/heads/claude/beta8-final-candidate'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

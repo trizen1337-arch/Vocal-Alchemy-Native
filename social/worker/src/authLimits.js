@@ -51,16 +51,20 @@ export function reserveVerified(env, scope, id) {
 
 /** Mail to a parent: so many a day for one account, and for one address whoever gives it. Kept for a day (settle.js). */
 export async function reserveMail(env, id, hash) {
-  await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
+  await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5], ['all-mails', mailsADay(env)]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
 }
 // Every mail past what the plan includes costs money, so all code mails together have a limit too: CODE_MAILS_A_DAY, or this
 // where it isn't set or isn't a whole number. 0 sends none.
+// One rolling 24-hour budget shared atomically by parent mail and adult joining codes.
+// Per database: the provider's account-wide limit still applies across environments.
+const MAILS_A_DAY = 100;
+export const mailsADay = (env) => { const n = String(env.MAILS_A_DAY ?? '').trim(); return /^\d{1,6}$/.test(n) ? +n : MAILS_A_DAY; };
 const CODE_MAILS_A_DAY = 50;
 export const codeMailsADay = (env) => { const n = String(env.CODE_MAILS_A_DAY ?? '').trim(); return /^\d{1,6}$/.test(n) ? +n : CODE_MAILS_A_DAY; };
 /** A code for joining: so many a day for one address, and so many for everybody together. */
 export async function reserveCodeMail(env, hash) {
   const mine = await reserve(env, [[`code-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
-  try { await reserve(env, [['code-mails', codeMailsADay(env)]], DAY, 'full'); }
+  try { await reserve(env, [['code-mails', codeMailsADay(env)], ['all-mails', mailsADay(env)]], DAY, 'full'); }
   catch (e) {
     if (e.code !== 'too_many_tries') throw e;
     // Nothing went out, so it isn't one of theirs.

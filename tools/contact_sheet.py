@@ -62,6 +62,8 @@ SHEETS = {
     "socialhelp": ["social-settings-help", "social-problem", "social-problem-sent", "social-problem-crash", "social-problem-out", "social-newer"],
     "socialcredits": ["social-credits", "social-license", "social-problems", "social-release", "social-join-links"],
     "sociallessons": ["social-lessons-first-screen", "social-lessons-under-the-songs", "social-lessons-list", "social-lessons-step", "social-lessons-last-step", "social-lessons-list-done"],
+    "socialyoung": ["social-young-feed", "social-young-plus", "social-young-safe", "social-young-me", "social-young-account"],
+    "socialyoungchat": ["social-young-before", "social-young-chat", "social-young-report", "social-young-reported", "social-lessons-young", "social-young-stuck"],
     "sociallessonsweb": [f"social-web-lessons-{n}-{e}" for e in ("chromium", "webkit") for n in ("list", "step", "last", "list-done")],
     "sociallessonsdesk": ["social-web-lessons-desk-chromium"],
     "socialshop": ["social-shop", "social-shop-closed", "social-buy", "social-gift", "social-hot-theirs", "social-fits"],

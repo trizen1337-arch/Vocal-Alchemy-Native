@@ -1,0 +1,282 @@
+{
+ "on": true,
+ "groups": [
+  {
+   "title": "Stay safe",
+   "lessons": [
+    {
+     "id": "safe",
+     "title": "Stay safe on Deivox",
+     "about": "Read this one first. It takes a minute.",
+     "steps": [
+      {
+       "say": "Never say who you are or where you live.",
+       "more": "No full name, age, school, street or phone number. Not in the chat, and not in a song.",
+       "icon": "Lock"
+      },
+      {
+       "say": "Nobody here needs your photo or a private talk.",
+       "more": "Grown-ups write in the chat too. Keep it on Deivox, and about music.",
+       "icon": "Block"
+      },
+      {
+       "say": "Feels wrong? Stop answering and tell a grown-up.",
+       "more": "Your parent, or anybody you trust. You did nothing wrong.",
+       "icon": "Group"
+      },
+      {
+       "say": "In danger right now? Call 911.",
+       "more": "Outside the US, call your own emergency number. If you want to hurt yourself, call or text 988.",
+       "icon": "Phone"
+      }
+     ]
+    },
+    {
+     "id": "report",
+     "title": "Report a message, hide somebody",
+     "about": "Do it whenever something feels off. Nobody hears it was you.",
+     "steps": [
+      {
+       "say": "Tap the message.",
+       "picture": "young/report-1.webp"
+      },
+      {
+       "say": "Tap Report it.",
+       "picture": "young/report-2.webp"
+      },
+      {
+       "say": "Tap what's wrong with it.",
+       "more": "Not sure? Pick the closest one. A person looks at it.",
+       "picture": "young/report-3.webp"
+      },
+      {
+       "say": "Hide everything from them.",
+       "more": "You don't see each other any more. Then tell a grown-up if it scared you.",
+       "picture": "young/report-4.webp"
+      }
+     ]
+    },
+    {
+     "id": "flag",
+     "title": "Report a song",
+     "about": "For a song that shouldn't be here.",
+     "steps": [
+      {
+       "say": "Tap the flag under the song.",
+       "picture": "young/flag-1.webp"
+      },
+      {
+       "say": "Tap what's wrong with it.",
+       "more": "Nobody hears who said so.",
+       "picture": "young/flag-2.webp"
+      },
+      {
+       "say": "Need help later? Tap the shield.",
+       "more": "It is at the top of your Feed, with what to do.",
+       "picture": "young/flag-3.webp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Start here",
+   "lessons": [
+    {
+     "id": "you",
+     "title": "Your page",
+     "about": "What is yours, and what your parent switched on.",
+     "steps": [
+      {
+       "say": "Tap Me.",
+       "picture": "young/you-1.webp"
+      },
+      {
+       "say": "Here you see if you can post and chat.",
+       "more": "Your parent decides that. They can change it from the link in their mail.",
+       "picture": "young/you-2.webp"
+      },
+      {
+       "say": "Tap Account for your password and the rules.",
+       "picture": "young/you-3.webp"
+      }
+     ]
+    },
+    {
+     "id": "first",
+     "title": "Make your first song",
+     "about": "Make a beat, press the red button, sing or rap.",
+     "steps": [
+      {
+       "say": "Tap the big + button.",
+       "picture": "young/first-1.webp"
+      },
+      {
+       "say": "Tap Make a beat.",
+       "picture": "young/first-2.webp"
+      },
+      {
+       "say": "Pick a style. The beat plays by itself.",
+       "more": "Slide sideways for more: R&B, rock, country and others.",
+       "picture": "7-3.webp"
+      },
+      {
+       "say": "Not feeling it? Tap Another.",
+       "picture": "7-4.webp"
+      },
+      {
+       "say": "Love it? Tap Open in the studio.",
+       "picture": "7-5.webp"
+      },
+      {
+       "say": "Headphones on. Tap the red button, then Record.",
+       "more": "If your phone asks to use the microphone, say yes.",
+       "picture": "7-6.webp"
+      },
+      {
+       "say": "Done? Tap the red button again.",
+       "picture": "2-7.webp"
+      },
+      {
+       "say": "Go back to the start, then press play.",
+       "more": "Not happy? Tap Retake to record it again.",
+       "picture": "2-8.webp"
+      }
+     ]
+    },
+    {
+     "same": "3"
+    },
+    {
+     "id": "post",
+     "title": "Post your song",
+     "about": "Only others under 18 can hear it. Your parent has to switch posting on.",
+     "steps": [
+      {
+       "say": "Done with your song? Tap the arrow at the top.",
+       "picture": "4-1.webp"
+      },
+      {
+       "say": "Tap Post to Deivox.",
+       "picture": "4-2.webp"
+      },
+      {
+       "say": "Give it a name.",
+       "more": "Not your full name, and nothing about where you live.",
+       "picture": "young/post-1.webp"
+      },
+      {
+       "say": "Check these three. All of them right? Tap Post it.",
+       "more": "Nobody can comment on it or write to you.",
+       "picture": "young/post-2.webp"
+      }
+     ]
+    },
+    {
+     "id": "find",
+     "title": "Find songs you like",
+     "about": "Hear what others your age make.",
+     "steps": [
+      {
+       "say": "Tap the picture to play a song.",
+       "more": "Songs by others under 18 come first.",
+       "picture": "young/find-1.webp"
+      },
+      {
+       "say": "Like it? Tap the heart to keep it.",
+       "more": "Only you see what you keep.",
+       "picture": "young/find-2.webp"
+      },
+      {
+       "say": "Tap Kept to hear them again.",
+       "more": "Picked has songs that were chosen for the radio.",
+       "picture": "young/find-3.webp"
+      }
+     ]
+    },
+    {
+     "id": "chat",
+     "title": "Talk about music",
+     "about": "The chat has a word filter. Your parent has to switch it on.",
+     "steps": [
+      {
+       "say": "Tap Chat.",
+       "picture": "young/chat-1.webp"
+      },
+      {
+       "say": "Say what you're working on, then tap the arrow.",
+       "picture": "young/chat-2.webp"
+      },
+      {
+       "say": "Links, phone numbers and other apps stay out.",
+       "more": "The filter misses things. Report what it lets through.",
+       "picture": "young/chat-3.webp"
+      }
+     ]
+    },
+    {
+     "same": "8"
+    },
+    {
+     "same": "9",
+     "about": "Keep the song open from Build your own drums."
+    },
+    {
+     "same": "10"
+    }
+   ]
+  },
+  {
+   "title": "Effects",
+   "lessons": [
+    {
+     "same": "11"
+    },
+    {
+     "same": "12"
+    },
+    {
+     "same": "13"
+    },
+    {
+     "same": "14"
+    }
+   ]
+  },
+  {
+   "title": "The beat maker",
+   "lessons": [
+    {
+     "same": "15",
+     "about": "Make a beat first, then play with it.",
+     "more": {
+      "15-6.webp": "Then put your voice on it."
+     }
+    },
+    {
+     "same": "16"
+    },
+    {
+     "same": "17"
+    },
+    {
+     "same": "18"
+    }
+   ]
+  },
+  {
+   "title": "Finish it",
+   "lessons": [
+    {
+     "same": "19"
+    },
+    {
+     "same": "20",
+     "more": {
+      "20-1.webp": "Mix your song first."
+     }
+    }
+   ]
+  }
+ ]
+}

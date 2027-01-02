@@ -279,6 +279,7 @@ fun ProjectListScreen(
                             Text(if (query.isNotBlank() || favorites) "No matching projects" else if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
                         }
                     }
+                    if (onLessons != null) item(key = "lessons") { LessonsButton("See the lessons", onLessons) }
                 }
             }
             // On a phone held upright the one primary action sits under the

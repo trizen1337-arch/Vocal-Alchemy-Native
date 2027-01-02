@@ -247,7 +247,7 @@ test('they hear each other first, then what is not explicit, and nobody gets mor
   const newest = await w.track(artist, 'Newest', 60_000);
   const list = async (u, q = '') => (await w.get(`/v1/young/songs${q}`, u)).body.songs;
   for (const u of [kay, sam]) assert.deepEqual((await list(u)).map((s) => [s.title, s.ours]), [['Sam one', true], ['Kay one', true], ['Newest', false], ['Clean one', false]]);
-  assert.deepEqual(Object.keys((await list(sam))[0]).sort(), ['artist', 'durationMs', 'id', 'look', 'ours', 'peaks', 'saved', 'title']);
+  assert.deepEqual(Object.keys((await list(sam))[0]).sort(), ['artist', 'at', 'durationMs', 'id', 'look', 'ours', 'peaks', 'saved', 'title']);
   const hear = async (u, id) => (await w.get(`/v1/young/songs/${id}/audio`, u)).status;
   assert.deepEqual([await hear(kay, clean), await hear(kay, dirty), await hear(kay, b.id), await hear(sam, a.id)], [200, 404, 200, 200]);
   // Going on from a place reaches every song once, across the two halves.
@@ -529,4 +529,19 @@ test('the pages say who may be here, and change with the setting', async () => {
   assert.doesNotMatch(teens['/privacy'], /isn’t for anyone under 18|Google Play for your age range/);
   assert.match(teens['/terms'], /need to be 18 to buy/);
   assert.match((await pages({ ...TEEN, AGE_SIGNAL: 'true' }))['/privacy'], /Google Play for your age range/);
+});
+
+
+test('parent requests and adult join codes share one rolling daily sending budget', async () => {
+  const { w, join, ask } = await town({ ...ALL, MAILS_A_DAY: '2', OPEN_SIGNUPS: 'true' });
+  const child = await join('capkid', '16_17'), other = await join('capother', '16_17');
+  assert.equal(child.status, 201); assert.equal(other.status, 201);
+  const before = outbox.length;
+  await ask(child);
+  assert.equal((await w.post('/v1/email/start', null, { email: 'adult@home.test', dateOfBirth: BORN.adult })).status, 200);
+  assert.equal((await w.post('/v1/me/young/parent', other, { email: 'other@home.test' })).status, 429);
+  assert.equal((await w.post('/v1/email/start', null, { email: 'second@home.test', dateOfBirth: BORN.adult })).body.error, 'mail_full');
+  assert.equal(outbox.length, before + 2);
+  w.advance(DAY + 1);
+  assert.equal((await w.post('/v1/me/young/parent', other, { email: 'other@home.test' })).status, 200);
 });

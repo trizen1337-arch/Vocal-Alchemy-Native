@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                 var controller by remember { mutableStateOf<SongController?>(null) }
                 var beats by remember { mutableStateOf<BeatRoom?>(null) }
                 var guide by remember { mutableStateOf<org.paw.app.barvis.FirstRecordingGuideState?>(null) }
-                val lessonsOn = social.young == null && remember { org.paw.app.social.Lessons.shown(applicationContext) }
+                val lessonsOn = !social.unsure && remember(social.young != null) { org.paw.app.social.Lessons.shown(applicationContext, social.young != null) }
                 // Empty until songs from older installs have moved out of the
                 // private folder: one opened mid-copy would be removed under
                 // its own controller.
@@ -662,6 +662,7 @@ class MainActivity : ComponentActivity() {
                 // Lessons on posting and judging are for who can do that.
                 val lessons: (() -> Unit)? = if (lessonsOn) ({ nav = Nav.Lessons(nav) }) else null
                 fun openTutorial(id: String): Boolean {
+                    if (social.young != null || social.unsure) return false
                     val t = org.paw.app.barvis.Tutorials.byId(id) ?: return false
                     if (!t.available(lessonsOn)) {
                         Toast.makeText(this@MainActivity, "“${t.title}” isn't switched on in this build.", Toast.LENGTH_LONG).show()
@@ -835,7 +836,7 @@ class MainActivity : ComponentActivity() {
 
                     is Nav.Lessons -> {
                         BackHandler { nav = here.back }
-                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back }, first = here.first)
+                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back }, first = here.first, young = social.young != null)
                     }
 
                     is Nav.Credits -> {
