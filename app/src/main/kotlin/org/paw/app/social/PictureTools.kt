@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,15 +150,19 @@ private fun Cutter(
     val fh = frame.height.toFloat()
     val changed = !cropUnchanged(state, sw, sh, fw, fh)
     val title = if (old) when (frame) { Frame.Face -> "Edit picture"; Frame.Banner -> "Edit banner"; Frame.Cover -> "Edit cover" } else "Place it"
-    val pickAnother = rememberPicturePick(session) { b -> source = b; state = CropState(); kept = false; old = false }
+    val pickAnother = rememberPicturePick(session) { b ->
+        if (!saving) { source = b; state = CropState(); kept = false; old = false }
+    }
     val finish: () -> Unit = {
         if (!saving) {
             if (kept && !changed) onClose()
             else {
                 saving = true
+                val pictureToSave = source
+                val cropToSave = state
                 scope.launch {
                     try {
-                        val bytes = cutPicture(source, state, frame)
+                        val bytes = cutPicture(pictureToSave, cropToSave, frame)
                         onDone(bytes)
                         session.offline = false
                         saving = false
@@ -181,22 +186,27 @@ private fun Cutter(
                 style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val displayedSource = source
+                val acceptCrop: (Bitmap, CropState) -> Unit = { picture, crop ->
+                    // A queued event from the previous bitmap must not overwrite the reset.
+                    if (source === picture && !saving) state = crop
+                }
                 val tools: @Composable () -> Unit = {
-                    CropTools(
+                    key(displayedSource) { CropTools(
                         state = state, changed = changed, saving = saving, doneLabel = doneLabel,
-                        onRotate = { state = rotateCrop(state, it, sw, sh, fw, fh) },
-                        onZoom = { state = zoomCrop(state, it, 0.5f, 0.5f, sw, sh, fw, fh) },
-                        onReset = { state = CropState() },
+                        onRotate = { if (source === displayedSource && !saving) state = rotateCrop(state, it, sw, sh, fw, fh) },
+                        onZoom = { if (source === displayedSource && !saving) state = zoomCrop(state, it, 0.5f, 0.5f, sw, sh, fw, fh) },
+                        onReset = { if (source === displayedSource && !saving) state = CropState() },
                         onCancel = { if (!saving) onClose() },
                         onSave = finish,
                         onChoose = { if (!saving) pickAnother() },
-                    )
+                    ) }
                 }
                 if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
-                    CropPreview(source, frame, state, !saving, { state = it }, Modifier.weight(1f).fillMaxHeight().padding(12.dp))
+                    CropPreview(displayedSource, frame, state, !saving, acceptCrop, Modifier.weight(1f).fillMaxHeight().padding(12.dp))
                     Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { tools() }
                 } else Column(Modifier.fillMaxSize()) {
-                    CropPreview(source, frame, state, !saving, { state = it }, Modifier.weight(1f).fillMaxWidth().padding(12.dp))
+                    CropPreview(displayedSource, frame, state, !saving, acceptCrop, Modifier.weight(1f).fillMaxWidth().padding(12.dp))
                     tools()
                 }
             }
@@ -206,7 +216,7 @@ private fun Cutter(
 
 @Composable
 private fun CropPreview(
-    source: Bitmap, frame: Frame, state: CropState, enabled: Boolean, onChange: (CropState) -> Unit, modifier: Modifier = Modifier,
+    source: Bitmap, frame: Frame, state: CropState, enabled: Boolean, onChange: (Bitmap, CropState) -> Unit, modifier: Modifier = Modifier,
 ) {
     val current = rememberUpdatedState(state)
     val change = rememberUpdatedState(onChange)
@@ -228,14 +238,12 @@ private fun CropPreview(
                         val srcH = source.height.toFloat()
                         val frameW = frame.width.toFloat()
                         val frameH = frame.height.toFloat()
-                        val fromX = centroid.x / size.width
-                        val fromY = centroid.y / size.height
-                        val toX = (centroid.x + pan.x) / size.width
-                        val toY = (centroid.y + pan.y) / size.height
-                        change.value(gestureCrop(current.value, fromX, fromY, toX, toY, pinch, srcW, srcH, frameW, frameH))
+                        change.value(source, previewGestureCrop(current.value, centroid.x, centroid.y, pan.x, pan.y,
+                            pinch, size.width.toFloat(), size.height.toFloat(), srcW, srcH, frameW, frameH))
                     }
                 },
         ) {
+            if (!size.width.isFinite() || !size.height.isFinite() || size.width <= 0f || size.height <= 0f) return@Canvas
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
                 native.save()
@@ -274,7 +282,8 @@ private fun CropTools(
 @Composable
 private fun CropZoom(zoom: Float, enabled: Boolean, onZoom: (Float) -> Unit) {
     val change = rememberUpdatedState(onZoom)
-    val text = "${(zoom * 100).roundToInt()}%"
+    val shownZoom = if (zoom.isFinite()) zoom.coerceIn(1f, MAX_PICTURE_ZOOM) else 1f
+    val text = "${(shownZoom * 100).roundToInt()}%"
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Zoom", style = Type.small.copy(color = Colors.text), modifier = Modifier.weight(1f))
@@ -285,10 +294,10 @@ private fun CropZoom(zoom: Float, enabled: Boolean, onZoom: (Float) -> Unit) {
                 .semantics {
                     contentDescription = "Zoom"
                     stateDescription = text
-                    progressBarRangeInfo = ProgressBarRangeInfo(zoom.coerceIn(1f, MAX_PICTURE_ZOOM), 1f..MAX_PICTURE_ZOOM, 0)
+                    progressBarRangeInfo = ProgressBarRangeInfo(shownZoom, 1f..MAX_PICTURE_ZOOM, 0)
                     setProgress { target ->
-                        if (enabled) change.value(target.coerceIn(1f, MAX_PICTURE_ZOOM))
-                        enabled
+                        if (enabled && target.isFinite()) change.value(target.coerceIn(1f, MAX_PICTURE_ZOOM))
+                        enabled && target.isFinite()
                     }
                 }
                 .pointerInput(enabled) {
@@ -300,18 +309,19 @@ private fun CropZoom(zoom: Float, enabled: Boolean, onZoom: (Float) -> Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
-                        change.value(at(down.position.x))
+                        if (size.width > 0 && down.position.x.isFinite()) change.value(at(down.position.x))
                         drag(down.id) { move ->
                             move.consume()
-                            change.value(at(move.position.x))
+                            if (size.width > 0 && move.position.x.isFinite()) change.value(at(move.position.x))
                         }
                     }
                 },
         ) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
             val y = size.height / 2f
             val thick = 6.dp.toPx()
             val cap = 14.dp.toPx()
-            val x = cap + (size.width - 2 * cap) * ((zoom.coerceIn(1f, MAX_PICTURE_ZOOM) - 1f) / (MAX_PICTURE_ZOOM - 1f))
+            val x = cap + (size.width - 2 * cap) * ((shownZoom - 1f) / (MAX_PICTURE_ZOOM - 1f))
             drawRoundRect(Colors.up, Offset(0f, y - thick / 2f), Size(size.width, thick), CornerRadius(thick / 2f))
             drawRoundRect(if (enabled) Colors.accent else Colors.dim, Offset(0f, y - thick / 2f), Size(x, thick), CornerRadius(thick / 2f))
             drawCircle(Colors.bg, 11.dp.toPx(), Offset(x, y))

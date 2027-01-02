@@ -219,7 +219,10 @@ suspend fun readPicture(context: Context, uri: Uri): Bitmap = withContext(Dispat
         android.graphics.ImageDecoder.decodeBitmap(source) { d, info, _ ->
             d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
             val most = maxOf(info.size.width, info.size.height)
-            if (most > 2400) d.setTargetSize(info.size.width * 2400 / most, info.size.height * 2400 / most)
+            if (most > 2400) d.setTargetSize(
+                (info.size.width.toLong() * 2400 / most).toInt().coerceAtLeast(1),
+                (info.size.height.toLong() * 2400 / most).toInt().coerceAtLeast(1),
+            )
         }
     } catch (e: java.io.IOException) {
         throw ApiException(-1, "bad_picture", "Couldn't open that picture")

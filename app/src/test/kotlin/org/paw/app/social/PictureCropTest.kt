@@ -158,4 +158,78 @@ class PictureCropTest {
         assertFalse(cropUnchanged(CropState(zoom = 2f), source.first, source.second, frame.first, frame.second))
         assertFalse(cropUnchanged(moveCrop(CropState(), 50f, 0f, 300f, 300f, source.first, source.second, frame.first, frame.second), source.first, source.second, frame.first, frame.second))
     }
+
+    @Test
+    fun transientZeroPreviewDimensionsPreserveTheCropExactly() {
+        val start = CropState(2.5f, 0.62f, 0.41f, 3)
+        for ((w, h) in listOf(0f to 320f, 320f to 0f, 0f to 0f, Float.NaN to 320f, 320f to Float.POSITIVE_INFINITY)) {
+            assertEquals(start, previewGestureCrop(start, 100f, 80f, 12f, -10f, 1.2f, w, h, 1200f, 800f, 1080f, 1080f))
+        }
+        val resumed = previewGestureCrop(start, 100f, 80f, 12f, -10f, 1.2f, 320f, 320f, 1200f, 800f, 1080f, 1080f)
+        assertEquals(3f, resumed.zoom, 1e-6f)
+        assertEquals(start.turn, resumed.turn)
+    }
+
+    @Test
+    fun invalidGeometryDoesNotSettleAgainstAPlaceholder() {
+        val state = CropState(2f, 0.6f, 0.4f, 1)
+        for (invalid in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            for (dims in listOf(
+                listOf(invalid, 800f, 512f, 512f), listOf(1200f, invalid, 512f, 512f),
+                listOf(1200f, 800f, invalid, 512f), listOf(1200f, 800f, 512f, invalid),
+            )) {
+                val (sw, sh, fw, fh) = dims
+                assertEquals(state, settleCrop(state, sw, sh, fw, fh))
+                assertEquals(state, gestureCrop(state, 0.2f, 0.3f, 0.4f, 0.5f, 2f, sw, sh, fw, fh))
+                assertEquals(state, rotateCrop(state, 1, sw, sh, fw, fh))
+                val view = cropView(state, sw, sh, fw, fh)
+                assertTrue(listOf(view.sw, view.sh, view.x, view.y, view.cx, view.cy).all { it.isFinite() })
+            }
+        }
+    }
+
+    @Test
+    fun malformedGestureSamplesAreIgnoredRatherThanPoisoningTheNextGesture() {
+        val state = CropState(2f, 0.6f, 0.4f, 1)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            for (i in 0..4) {
+                val args = mutableListOf(0.2f, 0.3f, 0.4f, 0.5f, 1.3f)
+                args[i] = bad
+                assertEquals(state, gestureCrop(state, args[0], args[1], args[2], args[3], args[4], 1200f, 800f, 512f, 512f))
+            }
+            assertEquals(state, previewGestureCrop(state, 100f, 80f, bad, 0f, 1f, 320f, 320f, 1200f, 800f, 512f, 512f))
+            assertEquals(state, zoomCrop(state, bad, 0.5f, 0.5f, 1200f, 800f, 512f, 512f))
+            assertEquals(state, moveCrop(state, 1f, bad, 320f, 320f, 1200f, 800f, 512f, 512f))
+        }
+        for (bad in listOf(0f, -1f)) {
+            assertEquals(state, gestureCrop(state, 0.2f, 0.3f, 0.4f, 0.5f, bad, 1200f, 800f, 512f, 512f))
+        }
+        assertEquals(state, previewGestureCrop(state, Float.MAX_VALUE, 80f, Float.MAX_VALUE, 0f, 1f, 320f, 320f, 1200f, 800f, 512f, 512f))
+        assertEquals(CropState(), settleCrop(CropState(Float.NaN, Float.NaN, Float.POSITIVE_INFINITY), 512f, 512f, 512f, 512f))
+        assertEquals(3f, gestureCrop(state, 0.5f, 0.5f, 0.5f, 0.5f, 1.5f, 1200f, 800f, 512f, 512f).zoom, 1e-6f)
+    }
+
+    @Test
+    fun minimumZoomNeverInvertsThePanRangeForAnyPictureFrame() {
+        // 552/1080 * 1080 rounds above 552 by exactly 6.1035156E-5 in float arithmetic.
+        val sources = listOf(552f to 552f, 752f to 752f, 1f to 2400f, 2400f to 1f, 1023f to 1024f, 2399f to 2400f, 613f to 917f)
+        val frames = listOf(512f to 512f, 1080f to 1080f, 1500f to 560f)
+        for ((sw, sh) in sources) for ((fw, fh) in frames) for (turn in 0..3) {
+            var state = CropState(1f, 1f, 0f, turn)
+            for (factor in listOf(0.01f, 1f, 1.0000001f, Float.MAX_VALUE, 0.01f)) {
+                state = gestureCrop(state, 0f, 1f, 1f, 0f, factor, sw, sh, fw, fh)
+                val v = cropView(state, sw, sh, fw, fh)
+                assertTrue(v.zoom in 1f..MAX_PICTURE_ZOOM)
+                assertTrue(v.sw > 0f && v.sh > 0f && v.sw <= v.rw && v.sh <= v.rh)
+                assertTrue(v.x in 0f..maxOf(0f, v.rw - v.sw))
+                assertTrue(v.y in 0f..maxOf(0f, v.rh - v.sh))
+                assertTrue(state.x.isFinite() && state.y.isFinite())
+            }
+            assertEquals(1f, state.zoom, 0f)
+            val rotated = rotateCrop(state, 1, sw, sh, fw, fh)
+            assertEquals((turn + 1) % 4, rotated.turn)
+            val after = cropView(rotated, sw, sh, fw, fh)
+            assertTrue(after.sw <= after.rw && after.sh <= after.rh)
+        }
+    }
 }
