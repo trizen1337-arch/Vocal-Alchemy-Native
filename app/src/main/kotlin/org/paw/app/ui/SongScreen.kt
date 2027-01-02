@@ -721,7 +721,7 @@ private fun BarvisButton(ui: SongUi, narrow: Boolean) {
             ui.barvisListens = false
             ui.barvisOpen = !ui.barvisOpen
         }, Modifier.width(if (narrow) 48.dp else 76.dp).testTag("studio-barvis").semantics { contentDescription = if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis" },
-            accent = Colors.accent, filled = ui.barvisOpen || ui.barvisHelp != null, padding = 2.dp, height = 44.dp,
+            accent = Colors.accent, filled = ui.barvisOpen || ui.barvisHelp != null, outlined = true, padding = 2.dp, height = 44.dp,
             fontSize = if (narrow) 10.sp else 13.sp)
 }
 

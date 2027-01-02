@@ -2,6 +2,8 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,26 +50,26 @@ internal fun StartHere(
     }
     library?.status?.let { Text(it, style = DimStyle, modifier = Modifier.padding(bottom = 8.dp)) }
     Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppButton("Open a project file", accent = Colors.dim, height = Dimens.touchBig, modifier = Modifier.weight(1f), onClick = onOpenFile)
-        if (library != null) AppButton(if (library.signedIn) "Start a collab" else "Sign in", accent = Colors.dim, height = Dimens.touchBig, modifier = Modifier.weight(1f), onClick = library.onStart)
+        AppButton("Open a project file", accent = Colors.text, height = Dimens.touchBig, outlined = true, modifier = Modifier.weight(1f), onClick = onOpenFile)
+        if (library != null) AppButton(if (library.signedIn) "Start a collab" else "Sign in", accent = Colors.text, height = Dimens.touchBig, outlined = true, modifier = Modifier.weight(1f), onClick = library.onStart)
     }
 }
 
 /** The way to the picture lessons: quiet, under what people came for. */
 @Composable
 internal fun LessonsButton(text: String, onClick: () -> Unit) = Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-    AppButton(text, onClick = onClick, accent = Colors.accent, height = 48.dp, modifier = Modifier.testTag("open-lessons"))
+    AppButton(text, onClick = onClick, accent = Colors.accent, height = 48.dp, outlined = true, modifier = Modifier.fillMaxWidth().testTag("open-lessons"))
 }
 
 /** One way to begin: a picture, its name and what comes of it. */
 @Composable
 private fun Way(glyph: Glyph, color: Color, title: String, about: String, tag: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().card().clickable(onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 18.dp),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Colors.panel).border(1.dp, Colors.line, RoundedCornerShape(14.dp)).clickable(onClick = onClick).testTag(tag).padding(horizontal = 12.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(52.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) { Canvas(Modifier.size(26.dp)) { glyph(Colors.ink) } }
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(Colors.raised), contentAlignment = Alignment.Center) { Canvas(Modifier.size(24.dp)) { glyph(color) } }
     Column(Modifier.weight(1f).padding(start = 16.dp)) {
-        Text(title, style = NameStyle.copy(fontSize = 18.sp))
+        Text(title, style = NameStyle.copy(fontSize = 16.sp))
         Text(about, style = DimStyle)
     }
 }

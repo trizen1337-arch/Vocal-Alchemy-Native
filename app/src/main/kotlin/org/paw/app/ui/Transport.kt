@@ -266,7 +266,7 @@ private fun RowScope.ToolTab(
 ) {
     val c = if (open) color else Colors.dim
     Column(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Dimens.corner)).clickable(onClick = onClick)
+        Modifier.weight(1f).fillMaxHeight().studioControlSurface(color, open).clickable(onClick = onClick)
             .semantics { contentDescription = name; selected = open },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
@@ -284,13 +284,13 @@ private fun RowScope.ToolTab(
 /** On or off, with its name under it like the pages beside it: a [letter], or headphones without one. */
 @Composable
 private fun ToolSwitch(name: String, letter: String?, on: Boolean, color: Color, onClick: () -> Unit) {
-    val ink = if (on) Colors.ink else if (letter == null) Colors.text else Colors.dim
+    val ink = if (on) color else Colors.dim
     Column(
-        Modifier.width(if (letter == null) 44.dp else 38.dp).fillMaxHeight().clip(RoundedCornerShape(Dimens.corner))
-            .clickable(onClick = onClick).semantics { contentDescription = if (on) "$name, on" else "$name, off" },
+        Modifier.width(if (letter == null) 54.dp else 44.dp).fillMaxHeight().studioControlSurface(color, on)
+            .clickable(onClick = onClick).semantics { contentDescription = if (on) "$name, on" else "$name, off"; selected = on },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(34.dp, 26.dp).clip(RoundedCornerShape(9.dp)).background(if (on) color else Colors.raised), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(34.dp, 26.dp), contentAlignment = Alignment.Center) {
             if (letter != null) Text(letter, style = ButtonStyle.copy(color = ink, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold))
             else Canvas(Modifier.size(17.dp)) { HeadphonesGlyph(ink) }
         }

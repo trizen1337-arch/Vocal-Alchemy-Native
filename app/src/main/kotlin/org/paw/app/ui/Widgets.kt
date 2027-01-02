@@ -75,6 +75,14 @@ import org.paw.app.SongController
 // Shared primitives. Anything a finger lands on is at least [Dimens.touch] tall.
 
 private val ButtonShape = RoundedCornerShape(Dimens.corner)
+private val StudioControlShape = RoundedCornerShape(12.dp)
+
+/** The shared quiet outline for studio actions; the existing semantic colours mark active states. */
+internal fun Modifier.studioControlSurface(color: Color = Colors.text, active: Boolean = false, enabled: Boolean = true): Modifier {
+    val edge = if (active && enabled) color else Colors.line
+    val fill = if (active && enabled) lerp(Colors.panel, color, 0.14f) else Colors.panel
+    return clip(StudioControlShape).background(fill).border(1.dp, edge, StudioControlShape)
+}
 
 /**
  * The app's button: a quiet surface with a label in [accent] (red for what
@@ -92,9 +100,10 @@ fun AppButton(
     height: Dp = Dimens.touch,
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     padding: Dp = 14.dp,
+    outlined: Boolean = false,
 ) {
     val plain = accent == Colors.text || accent == Colors.dim
-    val tint = if (!enabled) Colors.dim.copy(alpha = 0.55f) else if (filled) Colors.ink else accent
+    val tint = if (!enabled) Colors.dim.copy(alpha = 0.55f) else if (filled && !outlined) Colors.ink else accent
     val back = when {
         !enabled -> Colors.up.copy(alpha = 0.35f)
         filled -> accent
@@ -104,8 +113,7 @@ fun AppButton(
     Box(
         modifier
             .heightIn(min = height)
-            .clip(ButtonShape)
-            .background(back)
+            .then(if (outlined) Modifier.studioControlSurface(accent, filled, enabled) else Modifier.clip(ButtonShape).background(back))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = padding),
         contentAlignment = Alignment.Center,
@@ -134,12 +142,14 @@ fun Toggle(
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     icon: (DrawScope.(Color) -> Unit)? = null,
 ) {
-    val tint = if (on) Colors.ink else Colors.dim
+    // Mute, solo and monitor belong to the same control family as the transport tools.
+    val studio = label == "M" || label == "S" || icon === HeadphonesGlyph
+    val target = if (studio) size.coerceAtLeast(44.dp) else size
+    val tint = if (on) (if (studio) color else Colors.ink) else Colors.dim
     Box(
         modifier
-            .defaultMinSize(minWidth = size, minHeight = size)
-            .clip(ButtonShape)
-            .background(if (on) color else Colors.up)
+            .defaultMinSize(minWidth = target, minHeight = target)
+            .then(if (studio) Modifier.studioControlSurface(color, on) else Modifier.clip(ButtonShape).background(if (on) color else Colors.up))
             .clickable(onClick = onClick)
             .semantics { selected = on }
             .padding(horizontal = 8.dp),

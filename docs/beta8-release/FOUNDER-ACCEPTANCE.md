@@ -858,7 +858,7 @@ More detail on single parts: [Barvis by voice](../barvis/DX-BV3-A06-DEVICE.md), 
 - **Needs:** Any test account
 - **Where:** Feed → Hot
 - **Do:** 1. Scroll ten songs. 2. Play one and watch the ring. 3. Pause. 4. Drag the thin line.
-- **Pass:** The ring is the song's own wave, fills clockwise while it plays and rests when paused. Only the playing one moves.
+- **Pass:** The ring is the song's own wave, fills clockwise while it plays and rests when paused. Only the playing one moves. There is no bottom waveform; only the thin seek line remains.
 - **Fail:** A ring that moves on a paused song, or scrolling that stutters.
 - **Checked by machine:** Ring and timing tests, pictures in both browsers and on Android
 - **On a real device:** UNTESTED
@@ -907,6 +907,50 @@ More detail on single parts: [Barvis by voice](../barvis/DX-BV3-A06-DEVICE.md), 
 - **Checked by machine:** Pictures on Android and both browsers
 - **On a real device:** UNTESTED
 
+
+### U-06 · Studio Library overview
+
+- **On:** Android, Windows, website
+- **Needs:** At least one local project and, if signed in, a shared project
+- **Where:** Studio → Studio Library
+- **Do:** Open All, Mine and Collabs; search, open a song, use its three-dot menu and return.
+- **Pass:** Slim segmented filters, arrangement thumbnails, clear local/cloud details, and one prominent New song action; all the original choices still work.
+- **Fail:** An unreachable action, incorrect project state, lost project, or clipped controls.
+- **Checked by machine:** Pending candidate's Android snapshots and browser tours.
+- **On a real device:** UNTESTED
+
+### U-07 · Lessons placement
+
+- **On:** Android, Windows, website
+- **Needs:** Lessons enabled; start with no projects
+- **Where:** Studio → Studio Library
+- **Do:** Find the large lesson action in the empty library; create a song, return, then open lessons from the book symbol beside Search.
+- **Pass:** The large button is absent from the populated library; the header symbol opens the same lessons. Help and Me routes remain.
+- **Fail:** Lessons are unreachable, or the old row remains beneath the songs.
+- **Checked by machine:** Pending candidate screenshots and navigation checks.
+- **On a real device:** UNTESTED
+
+### U-08 · DAW control family
+
+- **On:** Android, Windows, website
+- **Needs:** A vocal session with a beat and a voice track
+- **Where:** Studio → song
+- **Do:** Open and close BARVIS and the add-track menu; use Add beat, Mute, Solo and Hear me; switch to Mix and back. Repeat at narrow width and in landscape.
+- **Pass:** Consistent quiet outlines, clearly distinct active colours and touch targets of at least 44 dp; each control still does the same thing.
+- **Fail:** A cut-off tool, unexpected change to playback/monitoring, inaccessible control, or interference with a recording.
+- **Checked by machine:** Pending candidate snapshots and tests.
+- **On a real device:** UNTESTED
+
+### U-09 · BARVIS chat actions
+
+- **On:** Android, Windows, website
+- **Needs:** The BARVIS ambassador chat
+- **Where:** Messages → BARVIS
+- **Do:** Open Tutorial, BARVIS commands, Studio and Discover separately; return to chat between each; repeat with large letters.
+- **Pass:** Compact quiet chips wrap as needed, all words are visible, and all four destinations open as before.
+- **Fail:** Clipped words, inaccessible actions, or the wrong destination.
+- **Checked by machine:** Pending candidate screenshots and tests.
+- **On a real device:** UNTESTED
 
 ## 13 · Titles
 

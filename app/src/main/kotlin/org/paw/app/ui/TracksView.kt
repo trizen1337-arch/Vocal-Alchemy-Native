@@ -216,7 +216,7 @@ internal fun TracksView(
                                     AppButton(
                                         if (controller.importing) "Importing…" else "+ Add beat",
                                         enabled = !controller.importing,
-                                        accent = Colors.accent, filled = true, height = 44.dp,
+                                        accent = Colors.accent, outlined = true, height = 44.dp,
                                         onClick = { ui.pickBeat() },
                                         // Beside the line, not under it.
                                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).background(Colors.bg),

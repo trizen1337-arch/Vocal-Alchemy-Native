@@ -2,6 +2,9 @@ package org.paw.app.social
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -238,19 +241,31 @@ fun ChatPage(session: SocialSession, handle: String) {
                     Push("Yes, write", { answer(true) }, Modifier.weight(1f))
                 }
             }
-            t.how == "ambassador" && t.with?.id == "system_barvis" -> Column(Modifier.padding(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Push("Tutorial", { session.askBarvis(how = org.paw.app.barvis.HowTo.RecordSong) }, Modifier.weight(1f))
-                    Push("BARVIS commands", { session.askBarvis() }, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Push("Studio", { session.select(Tab.Studio) }, Modifier.weight(1f))
-                    Push("Discover", { session.select(Tab.Discover) }, Modifier.weight(1f))
-                }
-            }
+            t.how == "ambassador" && t.with?.id == "system_barvis" -> BarvisChatActions(session)
             t.canPost -> { if (t.how == "request") Text("You can send one message. They'll see it as a request.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.panel).padding(top = 8.dp)); Typing(session, s, "Message") }
             else -> Text(if (t.how == "waiting") "Sent. You can write more once they answer." else "They only take messages from people they follow back.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.panel).padding(18.dp))
         }
+    }
+}
+
+/** The four existing destinations, small and wrap-friendly instead of four competing primary actions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BarvisChatActions(session: SocialSession) {
+    FlowRow(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BarvisChatChip("Tutorial") { session.askBarvis(how = org.paw.app.barvis.HowTo.RecordSong) }
+        BarvisChatChip("BARVIS commands") { session.askBarvis() }
+        BarvisChatChip("Studio") { session.select(Tab.Studio) }
+        BarvisChatChip("Discover") { session.select(Tab.Discover) }
+    }
+}
+@Composable
+private fun BarvisChatChip(label: String, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 44.dp).clip(PillShape).background(Colors.raised)
+        .border(1.dp, Colors.line, PillShape).clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, style = Type.title.copy(color = Colors.text, fontSize = 13.sp), softWrap = true)
     }
 }
 

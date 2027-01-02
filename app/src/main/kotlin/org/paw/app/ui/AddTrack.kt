@@ -42,7 +42,7 @@ import org.paw.app.SongController
 internal fun AddButton(controller: SongController, ui: SongUi, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.up).clickable(enabled = !controller.importing) { ui.adding = true }
+            Modifier.size(48.dp).studioControlSurface(enabled = !controller.importing).clickable(enabled = !controller.importing) { ui.adding = true }
                 .testTag("add-track").semantics { contentDescription = "Add a track, or import" },
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(24.dp)) { PlusGlyph(if (controller.importing) Colors.dim else Colors.text) } }

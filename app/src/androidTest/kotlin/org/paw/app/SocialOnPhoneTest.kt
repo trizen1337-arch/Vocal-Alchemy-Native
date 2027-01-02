@@ -527,8 +527,14 @@ class SocialOnPhoneTest {
         main { s.tab = org.paw.app.social.Tab.Feed }
         launch()
         see("Judge now")
-        see("GOAT")
+        // Pulse puts the reaction names in a focusable picker rather than on
+        // the card. Its buttons expose their names as content descriptions.
+        press("React")
+        assertTrue("GOAT is available in the reaction picker",
+            phone.wait(Until.hasObject(By.desc("GOAT").enabled(true)), 30_000) == true)
         shot(1)
+        phone.pressBack()
+        assertTrue("The reaction picker closed", phone.wait(Until.gone(By.desc("GOAT")), 10_000) == true)
         tap("Discover")
         see("Featured artists")
         shot(2)

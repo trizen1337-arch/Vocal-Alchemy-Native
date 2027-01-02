@@ -2,6 +2,13 @@
 
 Written January 2, 2027, 00:45 UTC. Work on `integration/beta8-founder-testing`. Read [FOUNDER-BUILD-HANDOFF.md](FOUNDER-BUILD-HANDOFF.md) next to this. The rules there and at the end here hold.
 
+
+## Founder-approved visual pass
+
+The founder approved all five concepts. The source now has the shared Studio Library redesign and header lesson symbol, an empty-library-only large lesson action, an outlined studio control family and quiet wrapping BARVIS chat actions on both platforms. Existing Pulse song cards retain their circular waveform and thin scrubber; there is no linear bottom waveform. The Android emulator walk explicitly checks the accessible GOAT reaction in the picker before going on. Browser tour coordinates are updated for the library layout. The prior full Android build/app tests and upgrade are green; the prior emulator was red at GOAT. The new candidate must be checked before any founder deployment.
+
+Next: inspect all new candidate CI jobs and pictures. When every required job passes, record the Android/Windows artifact paths and SHA-256, then verify authenticated Cloudflare account and plan headroom before applying 0053 to the founder database only, deploying the founder server with secrets retained, and copying the new founder SITE. Keep all actual-device acceptance rows UNTESTED.
+
 ## Where it stands
 
 - **Build 1** (`e9d0fcbc`) is finished and is what the test website and server run today. The founder tried the website on a phone on January 1: four complaints below, "Otherwise everything seemed great".

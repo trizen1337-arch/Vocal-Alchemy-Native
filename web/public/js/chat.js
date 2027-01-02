@@ -91,11 +91,11 @@ export function ChatPage({ id }) {
         ['!Block', () => ask(`Block @${id}?`, "You won't see or hear each other anywhere on Deivox. They aren't told.", 'Block', async () => { await block(id, true); session.back(); })]].filter((_, i) => t?.how !== 'ambassador' || (i !== 1 && i !== 2))}/>`}/>
     <${Talking} s=${s}/>
     ${!t ? null : t.request ? html`<div class="talkask"><p class="small">${t.with ? label(who) : `@${id}`} wants to write to you. They won't know you've read this until you say yes.</p><div class="pair"><${Push} text="Not now" look="quiet" onClick=${() => answer(false)}/><${Push} text="Yes, write" onClick=${() => answer(true)}/></div></div>`
-      : t.how === 'ambassador' && who.id === 'system_barvis' ? html`<div class="talkask">
-        <div class="pair"><${Push} text="Tutorial" onClick=${() => import('./barvis.js').then(b => b.askBarvis(false, 'record_song'))}/>
-          <${Push} text="BARVIS commands" onClick=${() => import('./barvis.js').then(b => b.askBarvis())}/></div>
-        <div class="pair"><${Push} text="Studio" onClick=${() => session.select('studio')}/>
-          <${Push} text="Discover" onClick=${() => session.select('discover')}/></div>
+      : t.how === 'ambassador' && who.id === 'system_barvis' ? html`<div class="barvis-chat-actions">
+        <${Push} text="Tutorial" look="quiet" onClick=${() => import('./barvis.js').then(b => b.askBarvis(false, 'record_song'))}/>
+        <${Push} text="BARVIS commands" look="quiet" onClick=${() => import('./barvis.js').then(b => b.askBarvis())}/>
+        <${Push} text="Studio" look="quiet" onClick=${() => session.select('studio')}/>
+        <${Push} text="Discover" look="quiet" onClick=${() => session.select('discover')}/>
       </div>` : canPost(t) ? html`${t.how === 'request' && html`<p class="tiny talknote">You can send one message. They'll see it as a request.</p>`}<${Typing} s=${s}/>` : html`<p class="small talkno">${t.how === 'waiting' ? 'Sent. You can write more once they answer.' : 'They only take messages from people they follow back.'}</p>`}</div>`;
 }
 export function RoomScreen({ id }) {

@@ -4,7 +4,7 @@
 // looked at the way it is without a connection: the library says so itself and keeps to what is here.
 import assert from 'node:assert/strict';
 
-export const MINE = [206, 133], FIRST = [175, 191], MORE = [370, 191], SHARE = [206, 240];
+export const MINE = [206, 137], FIRST = [175, 205], MORE = [374, 205], SHARE = [206, 262];
 const rest = (ms) => new Promise((r) => setTimeout(r, ms));
 export const stateOf = (page) => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls?.state()));
 

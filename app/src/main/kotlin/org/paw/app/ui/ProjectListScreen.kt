@@ -3,6 +3,15 @@ package org.paw.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -140,7 +149,7 @@ fun ProjectListScreen(
                 HSpace(12.dp)
                 Image(painterResource(R.drawable.deivox_wordmark), contentDescription = "Deivox", modifier = Modifier.width(110.dp).height(18.dp))
                 Spacer(Modifier.weight(1f))
-                AppButton("Settings", accent = Colors.dim, height = 44.dp, enabled = !busy, onClick = onOpenSettings)
+                IconButton(LibrarySettingsGlyph, tint = Colors.dim, size = 44.dp, enabled = !busy, modifier = Modifier.testTag("library-settings").semantics { contentDescription = "Settings" }, onClick = onOpenSettings)
                 // A wide window is short: the action stays in the header
                 // instead of taking a row of the list.
                 if (!empty && !compact && !busy && !trash) {
@@ -155,17 +164,21 @@ fun ProjectListScreen(
                 VSpace(12.dp)
             }
 
+            if (empty) Text("Studio Library", style = TitleStyle.copy(fontSize = 22.sp))
             if (!empty && !loading && !busy) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (searching && !trash) NameField(query, { query = it }, Modifier.weight(1f), maxLength = 80)
-                    else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+                    else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = if (maxWidth < 360.dp) 18.sp else 22.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (trash) AppButton("Back", onClick = { trash = false })
                     else {
-                        AppButton(if (searching) "Done" else "Search", onClick = { searching = !searching; query = "" })
+                        IconButton(if (searching) CheckGlyph else LibrarySearchGlyph, size = 44.dp, tint = if (searching) Colors.accent else Colors.dim,
+                            modifier = Modifier.testTag("library-search").semantics { contentDescription = if (searching) "Done" else "Search" },
+                            onClick = { searching = !searching; query = "" })
+                        if (onLessons != null) IconButton(LibraryLessonsGlyph, size = 44.dp, tint = Colors.dim,
+                            modifier = Modifier.testTag("open-lessons").semantics { contentDescription = "See the lessons" }, onClick = onLessons)
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            IconButton(MoreGlyph, tint = if (favorites || alphabetical) Colors.accent else Colors.dim, onClick = { menu = true })
+                            IconButton(MoreGlyph, size = 44.dp, tint = if (favorites || alphabetical) Colors.accent else Colors.dim, modifier = Modifier.semantics { contentDescription = "Library options" }, onClick = { menu = true })
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text(if (alphabetical) "Sort by recent" else "Sort by name", style = NameStyle) },
                                     onClick = { alphabetical = !alphabetical; menu = false })
@@ -183,17 +196,27 @@ fun ProjectListScreen(
             message?.let { note -> Text(note, style = DimStyle, modifier = Modifier.clickable { message = null }) }
             if (library != null && !empty && !trash && !busy) {
                 VSpace(8.dp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val segment = RoundedCornerShape(14.dp)
+                Row(Modifier.fillMaxWidth().clip(segment).background(Colors.well).border(1.dp, Colors.line, segment).padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     StudioLibraryFilter.entries.forEach { choice ->
-                        AppButton(choice.label, accent = if (choice == filter) Colors.accent else Colors.dim,
-                            filled = choice == filter, modifier = Modifier.weight(1f), onClick = { filter = choice })
+                        val chosen = choice == filter
+                        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (chosen) Colors.raised else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { filter = choice }.semantics { selected = chosen },
+                            contentAlignment = Alignment.Center) {
+                            Text(choice.label, style = ButtonStyle.copy(color = if (chosen) Colors.text else Colors.dim))
+                        }
                     }
                 }
                 if (filter != StudioLibraryFilter.Mine) {
                     VSpace(8.dp)
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(library.status ?: "Shared projects", style = DimStyle, modifier = Modifier.weight(1f))
-                        AppButton(if (library.signedIn) "Start collab" else "Sign in", onClick = library.onStart)
+                        Box(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = library.onStart).padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(if (library.signedIn) "+ Start collab" else "Sign in", style = ButtonStyle.copy(color = Colors.accent))
+                        }
                     }
                 }
                 VSpace(8.dp)
@@ -222,7 +245,7 @@ fun ProjectListScreen(
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
                     if (library == null && manage == null) {
@@ -255,7 +278,6 @@ fun ProjectListScreen(
                             Text(if (query.isNotBlank() || favorites) "No matching projects" else if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
                         }
                     }
-                    if (onLessons != null) item(key = "lessons") { LessonsButton("See the lessons", onLessons) }
                 }
             }
             // On a phone held upright the one primary action sits under the
@@ -275,7 +297,7 @@ fun ProjectListScreen(
 
 @Composable
 private fun MakeBeatButton(onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) = AppButton(
-    "Make a beat", onClick = onClick, enabled = enabled, height = Dimens.touchBig, fontSize = 15.sp, modifier = modifier.testTag("make-a-beat"),
+    "Make a beat", onClick = onClick, enabled = enabled, height = Dimens.touchBig, fontSize = 15.sp, outlined = true, modifier = modifier.testTag("make-a-beat"),
 )
 
 /** One primary action, with a small popup of choices instead of more home-screen controls. */
@@ -337,9 +359,9 @@ private fun SongRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .card()
+            .libraryRow(mode != SongRowMode.Idle)
             .let { if (mode == SongRowMode.Idle) it.clickable { onOpen(entry) } else it }
-            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 0.dp, end = 0.dp, top = 10.dp, bottom = 10.dp),
     ) {
         when (mode) {
             SongRowMode.Deleting -> {
@@ -392,7 +414,7 @@ private fun SongRow(
                     Modifier.fillMaxWidth().heightIn(min = 44.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SongThumbnail(summary, Modifier.size(width = 76.dp, height = 44.dp))
+                    SongThumbnail(summary, Modifier.size(width = 82.dp, height = 56.dp))
                     HSpace(12.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -403,19 +425,19 @@ private fun SongRow(
                         )
                         VSpace(2.dp)
                         Text(
-                            listOfNotNull(summary?.let { songFacts(it) }, editedAt(entry.lastModified), if (sharedInfo == null) "Local" else null)
-                                .joinToString(" · "),
+                            summary?.let { songFacts(it) } ?: editedAt(entry.lastModified),
                             style = NumberDimStyle.copy(fontSize = 11.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (sharedInfo != null) Text(sharedInfo, style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(sharedInfo ?: "Local · On device", editedAt(entry.lastModified).takeIf { summary != null }).joinToString(" · "),
+                            style = DimStyle.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (presence != null) Text(presence, style = DimStyle.copy(color = Colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(
                         MoreGlyph,
-                        tint = if (open) Colors.accent else Colors.dim,
-                        modifier = Modifier.padding(start = 4.dp),
+                        tint = if (open) Colors.accent else Colors.dim, size = 44.dp,
+                        modifier = Modifier.semantics { contentDescription = "Options for ${entry.name}" },
                         onClick = { mode = if (open) SongRowMode.Idle else SongRowMode.Actions },
                     )
                 }
@@ -481,7 +503,7 @@ private fun editedAt(millis: Long): String {
  */
 @Composable
 private fun SongThumbnail(summary: ProjectStore.Summary?, modifier: Modifier) {
-    Canvas(modifier.background(Colors.well)) {
+    Canvas(modifier.clip(RoundedCornerShape(9.dp)).background(Colors.panel).border(1.dp, Colors.line, RoundedCornerShape(9.dp))) {
         val pad = 5.dp.toPx()
         val s = summary
         if (s == null || s.clips.isEmpty() || s.lengthFrames <= 0L) {
@@ -503,10 +525,11 @@ private fun SongThumbnail(summary: ProjectStore.Summary?, modifier: Modifier) {
             for ((a, b) in clips) {
                 val x0 = pad + a.toFloat() / s.lengthFrames * w
                 val x1 = pad + b.toFloat() / s.lengthFrames * w
-                drawRect(
+                drawRoundRect(
                     color,
                     topLeft = Offset(x0, top + i * rowH + rowH * 0.15f),
                     size = Size((x1 - x0).coerceAtLeast(1.5f), rowH * 0.7f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
                 )
             }
         }
@@ -515,9 +538,9 @@ private fun SongThumbnail(summary: ProjectStore.Summary?, modifier: Modifier) {
 
 @Composable
 private fun CloudProjectRow(project: StudioLibraryProject, onOpen: () -> Unit, onDetails: () -> Unit) {
-    Row(Modifier.fillMaxWidth().card().clickable(onClick = onOpen).padding(12.dp),
+    Row(Modifier.fillMaxWidth().libraryRow().clickable(onClick = onOpen).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        SongThumbnail(null, Modifier.size(width = 76.dp, height = 44.dp))
+        SongThumbnail(null, Modifier.size(width = 82.dp, height = 56.dp))
         HSpace(12.dp)
         Column(Modifier.weight(1f)) {
             Text(project.title, style = NameStyle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -525,7 +548,7 @@ private fun CloudProjectRow(project: StudioLibraryProject, onOpen: () -> Unit, o
             project.presence?.let { Text(it, style = DimStyle.copy(color = Colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(editedAt(project.updatedAt), style = NumberDimStyle.copy(fontSize = 11.sp))
         }
-        IconButton(MoreGlyph, tint = Colors.dim, onClick = onDetails)
+        IconButton(MoreGlyph, size = 44.dp, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Options for ${project.title}" }, onClick = onDetails)
     }
 }
 
@@ -584,4 +607,36 @@ internal fun studioLibraryRows(
     }
     return if (alphabetical) matches.sortedBy { (it.local?.name ?: it.shared?.title.orEmpty()).lowercase() }
     else matches.sortedByDescending { it.at }
+}
+
+
+
+/** Actual arrangement thumbnails and a separator rather than another filled card. */
+private fun Modifier.libraryRow(expanded: Boolean = false): Modifier = this
+    .then(if (expanded) Modifier.clip(RoundedCornerShape(12.dp)).background(Colors.panel) else Modifier)
+    .drawBehind { drawLine(Colors.line, Offset(0f, size.height - 0.5.dp.toPx()), Offset(size.width, size.height - 0.5.dp.toPx()), strokeWidth = 1.dp.toPx()) }
+
+private val LibrarySearchGlyph: Glyph = { c ->
+    val w = size.width
+    drawCircle(c, radius = w * 0.27f, center = Offset(w * 0.42f, w * 0.42f), style = Stroke(w * 0.09f))
+    drawLine(c, Offset(w * 0.62f, w * 0.62f), Offset(w * 0.87f, w * 0.87f), w * 0.09f, StrokeCap.Round)
+}
+private val LibraryLessonsGlyph: Glyph = { c ->
+    val w = size.width
+    val stroke = Stroke(w * 0.07f)
+    drawRoundRect(c, Offset(w * 0.10f, w * 0.16f), Size(w * 0.38f, w * 0.68f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = stroke)
+    drawRoundRect(c, Offset(w * 0.52f, w * 0.16f), Size(w * 0.38f, w * 0.68f), androidx.compose.ui.geometry.CornerRadius(w * 0.08f), style = stroke)
+    drawLine(c, Offset(w * 0.50f, w * 0.24f), Offset(w * 0.50f, w * 0.85f), w * 0.06f, StrokeCap.Round)
+}
+private val LibrarySettingsGlyph: Glyph = { c ->
+    val w = size.width
+    val mid = Offset(w / 2f, w / 2f)
+    drawCircle(c, w * 0.28f, mid, style = Stroke(w * 0.085f))
+    drawCircle(c, w * 0.10f, mid, style = Stroke(w * 0.07f))
+    repeat(8) { i ->
+        val a = i * kotlin.math.PI / 4
+        val x = kotlin.math.cos(a).toFloat(); val y = kotlin.math.sin(a).toFloat()
+        drawLine(c, Offset(mid.x + x * w * 0.31f, mid.y + y * w * 0.31f),
+            Offset(mid.x + x * w * 0.44f, mid.y + y * w * 0.44f), w * 0.1f, StrokeCap.Round)
+    }
 }

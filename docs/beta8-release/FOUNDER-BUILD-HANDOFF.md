@@ -2,6 +2,11 @@
 
 **Candidate:** branch `integration/beta8-founder-testing`, commit `e9d0fcbcfd43258d5a830a380920de2d79d73d92`. That is build 1, and the files, the test server and the checks below are of it. **Build 2** (`821a929`: Pulse, titles, Studio Library) is joined on this branch and not finished. What is left: [CODEX-FINISH.md](CODEX-FINISH.md).
 
+
+**Second build visual pass:** founder approved the five design mockups. This candidate implements the shared library layout, fixed lesson location, outlined studio controls, and quiet BARVIS chat actions. Pulse already draws the waveform around the play disc on both platforms; only the thin seek line remains beneath it. The emulator assertion now opens the reaction picker, checks its accessible GOAT button, closes it, and continues the original town walk. These source changes are awaiting the full candidate checks, artifact hashes and founder deployment; the original build 1 links below are still the last deployed/verified ones. Real-device checks remain UNTESTED (including U-06 through U-09).
+
+**Latest prior checks:** [53222672442](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53222672442) completed its Chromium and WebKit tests, pictures and tours successfully. [53221031023](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53221031023) completed Android build/app tests and upgrade successfully; emulator failed at the old GOAT text assertion. No new build has been deployed yet.
+
 Nothing of it is live. No production deploy, migration, switch, Google setup, Play upload, release merge or public post was made. Only the separate test server is up, on the owner's yes (below).
 
 ## Get it and install it

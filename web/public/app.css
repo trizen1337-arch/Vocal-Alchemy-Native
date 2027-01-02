@@ -619,6 +619,9 @@ div.under:has(> .comment) { height: auto; }
 .sent { display: flex; align-items: center; gap: 10px; margin: 5px 0; min-width: 210px; width: fit-content; max-width: 100%; padding: 7px; border-radius: 12px; background: rgba(0, 0, 0, .25); cursor: pointer; }
 .sent .title { font-size: 14px; }
 .talkask { background: var(--panel); padding: 16px 16px calc(16px + var(--bottom)); display: flex; flex-direction: column; gap: 10px; }
+.barvis-chat-actions { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + var(--bottom)); display: flex; flex-wrap: wrap; gap: 8px; }
+.barvis-chat-actions .push { min-height: 44px; padding: 8px 13px; font-size: 13px; line-height: 17px; background: var(--raised); border: 1px solid var(--line); max-width: 100%; }
+.barvis-chat-actions .push span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .talknote { background: var(--panel); text-align: center; padding-top: 8px; }
 .talkno { background: var(--panel); text-align: center; padding: 18px 18px calc(18px + var(--bottom)); }
 .talkjoin { background: var(--panel); padding: 12px 12px calc(12px + var(--bottom)); display: flex; }
