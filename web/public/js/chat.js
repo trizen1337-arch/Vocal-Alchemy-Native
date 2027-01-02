@@ -92,7 +92,7 @@ export function ChatPage({ id }) {
     <${Talking} s=${s}/>
     ${!t ? null : t.request ? html`<div class="talkask"><p class="small">${t.with ? label(who) : `@${id}`} wants to write to you. They won't know you've read this until you say yes.</p><div class="pair"><${Push} text="Not now" look="quiet" onClick=${() => answer(false)}/><${Push} text="Yes, write" onClick=${() => answer(true)}/></div></div>`
       : t.how === 'ambassador' && who.id === 'system_barvis' ? html`<div class="barvis-chat-actions">
-        <${Push} text="Tutorial" look="quiet" onClick=${() => import('./barvis.js').then(b => b.askBarvis(false, 'record_song'))}/>
+        <${Push} text="Tutorial" look="quiet" onClick=${() => session.open('/lessons')}/>
         <${Push} text="BARVIS commands" look="quiet" onClick=${() => import('./barvis.js').then(b => b.askBarvis())}/>
         <${Push} text="Studio" look="quiet" onClick=${() => session.select('studio')}/>
         <${Push} text="Discover" look="quiet" onClick=${() => session.select('discover')}/>
