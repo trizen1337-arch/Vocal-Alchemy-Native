@@ -1,5 +1,7 @@
 # Beta 8 founder test build: handoff
 
+**Founder feedback, January 2, 2027 (reported by founder):** the founder exercised the parental-consent flow on the isolated teen environment; an email arrived and parent agreement to terms was required. This is evidence for those steps only, not a pass of the full Y-01 test or approval to enroll minors in production. General website testing was favorable; the BARVIS welcome Tutorial action opened the assistant rather than Lessons and its DAW button looked disconnected from the workspace tabs. The correction makes Tutorial open Lessons and gives BARVIS the same icon/label tab treatment, with no behavior change to its assistant. Keep Pulse/Radio styling unchanged pending review with actual art and keep Google sign-in and teen enrollment off until their own checks and approval. The founder supplied adult cover art for isolated visual checks only; do not publish it or use it in youth fixtures.
+
 **Candidate:** branch `integration/beta8-founder-testing`, commit `e9d0fcbcfd43258d5a830a380920de2d79d73d92`. That is build 1, and the files, the test server and the checks below are of it. **Build 2** (`821a929`: Pulse, titles, Studio Library) is joined on this branch and not finished. What is left: [CODEX-FINISH.md](CODEX-FINISH.md).
 
 
