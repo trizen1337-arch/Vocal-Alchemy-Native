@@ -254,7 +254,7 @@ fun ChatPage(session: SocialSession, handle: String) {
 private fun BarvisChatActions(session: SocialSession) {
     FlowRow(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BarvisChatChip("Tutorial") { session.askBarvis(how = org.paw.app.barvis.HowTo.RecordSong) }
+        BarvisChatChip("Tutorial") { session.open(Route.Lessons()) }
         BarvisChatChip("BARVIS commands") { session.askBarvis() }
         BarvisChatChip("Studio") { session.select(Tab.Studio) }
         BarvisChatChip("Discover") { session.select(Tab.Discover) }
