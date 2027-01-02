@@ -491,7 +491,7 @@ private val TAB_W = 50.dp
 
 /** Tracks, beats, lyrics and the song's settings, in one pill. */
 @Composable
-private fun ModePill(ui: SongUi, height: Dp) {
+private fun ModePill(ui: SongUi, height: Dp, includeBarvis: Boolean = false) {
     Row(
         Modifier.height(height).clip(RoundedCornerShape(16.dp)).background(Colors.raised).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -510,13 +510,14 @@ private fun ModePill(ui: SongUi, height: Dp) {
         Tab("Song settings", "Settings", DialGlyph, ui.panel == SongPanel.Setup, "setup-tab") {
             if (ui.panel == SongPanel.Setup) ui.close() else ui.open(SongPanel.Setup)
         }
+        if (includeBarvis) BarvisTab(ui)
     }
 }
 
 /** A picture with its [word] under it; [name] is what it is called aloud. */
 @Composable
-private fun Tab(name: String, word: String, glyph: Glyph, selected: Boolean, tag: String, onClick: () -> Unit) {
-    val color = if (selected) Colors.bg else Colors.text
+private fun Tab(name: String, word: String, glyph: Glyph, selected: Boolean, tag: String, idleColor: Color = Colors.text, onClick: () -> Unit) {
+    val color = if (selected) Colors.bg else idleColor
     Column(
         Modifier.width(TAB_W).fillMaxHeight().clip(RoundedCornerShape(13.dp))
             .background(if (selected) Colors.text else Color.Transparent)
@@ -569,7 +570,6 @@ private fun SongTopBar(
 
     BoxWithConstraints(Modifier.fillMaxWidth().background(Colors.panel)) {
         val split = maxWidth < 410.dp
-        val narrow = maxWidth < 500.dp
         val showName = split || maxWidth >= 920.dp
         val bar = if (short) 48.dp else 56.dp
         val editing = renaming
@@ -593,7 +593,7 @@ private fun SongTopBar(
             IconButton(ChevronLeftGlyph, onClick = onBack, size = 48.dp, modifier = Modifier.semantics { contentDescription = "Back" })
             // The name has room only in a wide window; on a phone held upright
             // it heads the menu.
-            if (!split) BarvisButton(ui, narrow)
+            if (!split) BarvisButton(ui)
             if (showName) Text(song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (split) 120.dp else 180.dp))
         }
         if (!split) Box(Modifier.align(Alignment.Center)) { ModePill(ui, if (short) 40.dp else 46.dp) }
@@ -708,21 +708,40 @@ private fun SongTopBar(
 
 @Composable
 private fun StudioTabs(ui: SongUi, short: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        ModePill(ui, if (short) 40.dp else 46.dp)
-        HSpace(4.dp)
-        BarvisButton(ui, false)
-    }
+    ModePill(ui, if (short) 40.dp else 46.dp, includeBarvis = true)
 }
 
 @Composable
-private fun BarvisButton(ui: SongUi, narrow: Boolean) {
-        AppButton("BARVIS", {
-            ui.barvisListens = false
-            ui.barvisOpen = !ui.barvisOpen
-        }, Modifier.width(if (narrow) 48.dp else 76.dp).testTag("studio-barvis").semantics { contentDescription = if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis" },
-            accent = Colors.accent, filled = ui.barvisOpen || ui.barvisHelp != null, outlined = true, padding = 2.dp, height = 44.dp,
-            fontSize = if (narrow) 10.sp else 13.sp)
+private fun BarvisButton(ui: SongUi) {
+    Box(Modifier.height(44.dp)) { BarvisTab(ui) }
+}
+
+/** The assistant uses the same icon-and-label control as the workspace tabs. */
+private val BarvisGlyph: Glyph = { color ->
+    val w = size.width
+    val h = size.height
+    drawPath(androidx.compose.ui.graphics.Path().apply {
+        moveTo(w * .50f, h * .06f)
+        lineTo(w * .61f, h * .39f)
+        lineTo(w * .94f, h * .50f)
+        lineTo(w * .61f, h * .61f)
+        lineTo(w * .50f, h * .94f)
+        lineTo(w * .39f, h * .61f)
+        lineTo(w * .06f, h * .50f)
+        lineTo(w * .39f, h * .39f)
+        close()
+    }, color)
+}
+
+@Composable
+private fun BarvisTab(ui: SongUi) {
+    Tab(
+        if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis",
+        "Barvis", BarvisGlyph, ui.barvisOpen || ui.barvisHelp != null, "studio-barvis", idleColor = Colors.accent,
+    ) {
+        ui.barvisListens = false
+        ui.barvisOpen = !ui.barvisOpen
+    }
 }
 
 /** "M-Track Duo" -> "DUO": last word if it's short, else the first five letters. */
