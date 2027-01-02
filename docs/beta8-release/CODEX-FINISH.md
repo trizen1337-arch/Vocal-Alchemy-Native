@@ -15,7 +15,7 @@ Written January 2, 2027, 00:45 UTC. Work on `integration/beta8-founder-testing`.
 | Website's studio tours, same run | failed: under Mine the library now lists shared songs one started, and the tours tapped that row. Corrected in `55bfe34`; run [53222672442](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53222672442) was still going and good so far |
 | Moving from the old Android version (run [53221031023](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53221031023)) | passed |
 | Android app tests, same run | still running when this was written: read the result |
-| Android emulator, same run | **failed**: `SocialOnPhoneTest.theAppShowsTheTown`, `No "GOAT"`. Cause not looked into. It passed on build 1, so Pulse's card or titles are the first place to look. Find out whether the app lost something or the test looks for an old word, and don't loosen it |
+| Android emulator, same run | **failed**: `SocialOnPhoneTest.theAppShowsTheTown`, `No "GOAT"`. Most likely the test and not the app: it looks for the reaction's word on the card, and Pulse moved those words into the picker behind the smiley or a long press. Not proven. Make the test open the picker and find GOAT there, so it checks as much as before |
 
 ## 1. What the founder asked for
 
