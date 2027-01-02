@@ -1,6 +1,7 @@
 package org.paw.app.snap
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -61,10 +62,14 @@ class SocialLessonSnapshots : SnapshotBase() {
         }
         compose.onNodeWithTag("open-lessons").assertDoesNotExist()
         on.value = true; settle()
+        compose.onNodeWithText("New here? See the lessons").assertExists()
         snap("social-lessons-first-screen")
         compose.onNodeWithTag("open-lessons").performClick()
         songs.value = listOf(ProjectStore.Entry("Demo Song", File("/x/Demo Song"), 1786043160000L)); settle()
-        snap("social-lessons-under-the-songs")
+        compose.onNodeWithText("New here? See the lessons").assertDoesNotExist()
+        compose.onNodeWithText("See the lessons").assertDoesNotExist()
+        compose.onNodeWithContentDescription("See the lessons").assertExists()
+        snap("social-lessons-header")
         compose.onNodeWithTag("open-lessons").performClick()
         assertEquals(2, opened)
     }

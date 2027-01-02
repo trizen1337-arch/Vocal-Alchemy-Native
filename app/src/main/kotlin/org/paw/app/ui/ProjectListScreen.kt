@@ -137,6 +137,7 @@ fun ProjectListScreen(
     val empty = !loading && entries.isEmpty() && library?.projects.isNullOrEmpty() && removed.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         val compact = maxWidth < COMPACT_WIDTH
+        val narrowHeader = maxWidth < 360.dp
         Column(
             Modifier
                 .fillMaxSize()
@@ -168,7 +169,7 @@ fun ProjectListScreen(
             if (!empty && !loading && !busy) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (searching && !trash) NameField(query, { query = it }, Modifier.weight(1f), maxLength = 80)
-                    else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = if (maxWidth < 360.dp) 18.sp else 22.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = if (narrowHeader) 18.sp else 22.sp), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (trash) AppButton("Back", onClick = { trash = false })
                     else {
                         IconButton(if (searching) CheckGlyph else LibrarySearchGlyph, size = 44.dp, tint = if (searching) Colors.accent else Colors.dim,
