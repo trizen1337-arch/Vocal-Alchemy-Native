@@ -51,7 +51,7 @@ export function RadioShelves({ d }) {
     <${Section} text="Yours"/><${MenuRow} g="Heart" text="Songs you like" arrow href="/liked"/><${MenuRow} g="List" text="Playlists" arrow href="/playlists"/><${MenuRow} g="Clock" text="What you played" arrow href="/history"/>
     ${!session.listener && html`<${Section} text="Make something"/><${MenuRow} g="Beat" text="Beats that go with your songs" arrow href="/beats-like"/><${MenuRow} g="Mic" text="Open the studio" arrow href="/studio"/>`}<div class="tail"/>`;
 }
-const Artists = ({ list }) => html`<${Shelf}>${list.map(({ person: p, why }) => html`<div class="atile" key=${p.id}><${Face} person=${p} size=${p.member ? 76 : 96} onClick=${() => session.open(`/u/${p.handle}`)}/><${Name} person=${p}/>${why.length > 0 && html`<span class="tiny two mid">${why.map(kindName).join(', ')}</span>`}${!session.isMe(p) && html`<${FollowButton} person=${p}/>`}</div>`)}<//>`;
+const Artists = ({ list }) => html`<${Shelf}>${list.map(({ person: p, why }) => html`<div class="atile" key=${p.id}><${Face} person=${p} size=${p.member || p.title?.id ? 76 : 96} onClick=${() => session.open(`/u/${p.handle}`)}/><${Name} person=${p}/>${why.length > 0 && html`<span class="tiny two mid">${why.map(kindName).join(', ')}</span>`}${!session.isMe(p) && html`<${FollowButton} person=${p}/>`}</div>`)}<//>`;
 
 // A station ----------------------------------------------------------------------------
 

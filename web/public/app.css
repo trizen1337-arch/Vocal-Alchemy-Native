@@ -542,6 +542,7 @@ div.under:has(> .comment) { height: auto; }
 .stile .disc.low { position: absolute; right: 0; bottom: 0; background: rgba(0, 0, 0, .5); }
 .atile { flex: none; width: 112px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .atile .member-ring { margin: 10px; } /* with its wave as large as the others */
+.atile .titled { margin: 10px 10px 16px; } /* and a ribbon keeps off the name under it */
 .atile .name { max-width: 100%; font-size: 13.5px; }
 .intro { flex: none; width: 300px; background: var(--raised); border-radius: 16px; padding: 12px; }
 .introrow { display: flex; gap: 14px; margin-bottom: 8px; }

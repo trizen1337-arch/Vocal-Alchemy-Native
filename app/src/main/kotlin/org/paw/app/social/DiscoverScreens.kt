@@ -144,8 +144,8 @@ private fun DiscoveryShelves(d: Discover, session: SocialSession) {
 @Composable
 private fun ArtistTile(p: Person, session: SocialSession) {
     Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // A member's with its wave is as large as the others without.
-        Face(p, if (p.member) 76.dp else 96.dp, if (p.member) Modifier.padding(10.dp) else Modifier) { session.open(Route.ProfilePage(p.handle)) }
+        // A member's with its wave is as large as the others without, and a ribbon keeps off the name under it.
+        Face(p, if (p.member || p.title != null) 76.dp else 96.dp, if (p.title != null) Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 16.dp) else if (p.member) Modifier.padding(10.dp) else Modifier) { session.open(Route.ProfilePage(p.handle)) }
         Name(p, Modifier.padding(top = 8.dp, bottom = 8.dp), Type.title.copy(fontSize = 13.5.sp))
         if (!session.isMe(p)) FollowButton(session.following(p) == true) { session.follow(p, session.following(p) != true) }
     }

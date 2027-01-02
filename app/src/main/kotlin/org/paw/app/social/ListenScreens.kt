@@ -208,7 +208,7 @@ private fun Songs(session: SocialSession, line: List<Track>, why: Map<String, Wh
 @Composable
 private fun Artists(session: SocialSession, list: List<Fitting>) = Shelf {
     for ((p, why) in list) Column(Modifier.width(118.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Face(p, 88.dp, onClick = { session.open(Route.ProfilePage(p.handle)) })
+        Face(p, if (p.title != null) 76.dp else 88.dp, if (p.title != null) Modifier.padding(top = 6.dp, bottom = 10.dp) else Modifier, onClick = { session.open(Route.ProfilePage(p.handle)) })
         Name(p)
         if (why.isNotEmpty()) Text(why.joinToString(", ") { kindName(it) }, style = Type.tiny, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (!session.isMe(p)) { val on = session.following(p) == true; FollowButton(on) { session.follow(p, !on) } }

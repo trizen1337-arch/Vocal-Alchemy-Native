@@ -1141,7 +1141,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun titles_in_the_feed() {
         val s = TitledTown.session(Tab.Feed)
         open(s)
-        waitFor("Judge now")
+        waitFor("plays")
         scroll("Vocal of the Week")
         look("social-titles-feed", s)
     }
