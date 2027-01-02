@@ -65,18 +65,36 @@ test('with the link it can be heard, and it says nothing about whose it is', asy
   await invite('mumofkay');
   const beat = (await w.post('/v1/beats', mum, { title: 'Night Bus', durationMs: 60_000, rightsOk: true })).body;
   w.env.DB.db.exec(`UPDATE beats SET status = 'live'`);
-  const page = await make(), p = path(page), id = await song(page, 'Moon <Boots>', { beatId: w.sql('SELECT id FROM beats').id });
+  const page = await make(), id = await song(page, 'Moon <Boots>', { beatId: w.sql('SELECT id FROM beats').id });
   assert.ok(beat);
-  assert.equal(page.link, 'https://deivox.win' + p);
+  assert.equal(page.link, 'https://deivox.win' + path(page));
+  // An opaque random URL can coincidentally contain words. Force both here so the privacy check is reproducible.
+  const key = 'KIDchild0123456789abcdefghijklmn';
+  assert.equal(key.length, 32);
+  w.env.DB.db.prepare('UPDATE quiet_pages SET key = ? WHERE id = ?').run(key, page.id);
+  const p = path((await mine()).pages[0]);
+  assert.equal(p, '/q/' + key);
   const list = await w.get(p), one = await w.get(`${p}/${id}`);
   assert.match(words(list), /Little Comet[\s\S]*Moon &lt;Boots&gt;/);
   assert.match(words(one), /on the beat “Night Bus”/);
   for (const r of [list, one, await w.get(`${p}/${id}/report`)]) {
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow');
-    assert.doesNotMatch(words(r), /mumofkay|og:|child|kid|\/get"|\/u\/|\/artist\//i);
-    assert.match(words(r), /<title>Deivox<\/title>/); // what a chat shows of the link
-    for (const [, href] of words(r).matchAll(/href="([^"]*)"/g)) assert.ok(href.startsWith(p), href);
+    const html = words(r);
+    // Only redact exact capability URLs in their intended attributes, never the visible text or metadata.
+    // Reject all other link/form destinations and all non-cover/non-song media first.
+    const hrefs = new Set([p, p + '/' + id, p + '/' + id + '/report']);
+    const action = p + '/' + id + '/report', audio = p + '/' + id + '/audio';
+    const withoutOpaqueUrls = html.replace(/\b(href|action|src)="([^"]*)"/g, (all, attr, url) => {
+      if (attr === 'href') assert.ok(hrefs.has(url), 'unexpected quiet link: ' + url);
+      else if (attr === 'action') assert.equal(url, action);
+      else if (/^\/v1\/looks\/[0-7]$/.test(url)) return all;
+      else assert.equal(url, audio);
+      return attr + '="/q/opaque"';
+    });
+    assert.doesNotMatch(html, /mumofkay|og:|\/get"|\/u\/|\/artist\//i);
+    assert.doesNotMatch(withoutOpaqueUrls, /mumofkay|og:|child|kid|\/get"|\/u\/|\/artist\//i);
+    assert.match(html, /<title>Deivox<\/title>/); // what a chat shows of the link
   }
   assert.deepEqual((await w.get(`${p}/${id}/audio`)).body, oggOpus(2500));
   await w.post(`${p}/${id}/heard`);

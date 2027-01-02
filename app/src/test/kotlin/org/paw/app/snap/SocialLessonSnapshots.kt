@@ -87,5 +87,9 @@ class SocialLessonSnapshots : SnapshotBase() {
         snap("social-lessons-header")
         compose.onNodeWithTag("open-lessons").performClick()
         assertEquals(2, opened)
+        on.value = false; settle()
+        compose.onNodeWithTag("open-lessons").assertDoesNotExist()
+        compose.onNodeWithContentDescription("See the lessons").assertDoesNotExist()
+        compose.onNodeWithText("See the lessons").assertDoesNotExist()
     }
 }
