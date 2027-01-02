@@ -12,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isDialog
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -23,6 +24,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.RuntimeEnvironment
 import org.paw.app.model.ProjectStore
 import org.paw.app.ui.SongScreen
 import org.paw.app.ui.SongUi
@@ -46,6 +48,13 @@ abstract class SnapshotBase {
     private val registerHostActivity = TestRule { base: Statement, _: Description ->
         object : Statement() {
             override fun evaluate() {
+                // Set only for an explicit preview run, before the host Activity exists.
+                System.getProperty("va.ui.preview.size")?.let { size ->
+                    require(Regex("[0-9]{3,4}x[0-9]{3,4}").matches(size))
+                    val (w, h) = size.split("x").map(String::toInt)
+                    require(w in 320..2400 && h in 320..2400)
+                    RuntimeEnvironment.setQualifiers("w${w}dp-h${h}dp-${if (w > h) "land" else "port"}-160dpi")
+                }
                 val app = ApplicationProvider.getApplicationContext<Application>()
                 shadowOf(app.packageManager)
                     .addActivityIfNotPresent(ComponentName(app, ComponentActivity::class.java))
@@ -106,10 +115,13 @@ abstract class SnapshotBase {
         compose.waitForIdle()
     }
 
-    protected fun snap(name: String) {
+    protected fun snap(name: String, dialog: Boolean = false) {
         applyPhoneInsets()
         settle()
-        compose.onRoot().captureRoboImage("snapshots/$name.png")
+        val folder = File(System.getProperty("va.ui.preview.out", "snapshots"))
+        folder.mkdirs()
+        val node = if (dialog) compose.onNode(isDialog()) else compose.onRoot()
+        node.captureRoboImage(File(folder, "$name.png").path)
     }
 
     protected fun controller() = demoController(ApplicationProvider.getApplicationContext())

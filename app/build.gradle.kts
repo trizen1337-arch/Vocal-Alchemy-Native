@@ -145,6 +145,9 @@ android {
                 // Use the canonical Maven Central endpoint for Android runtime jars.
                 it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
                 it.systemProperty("roborazzi.test.record", "true")
+                // Opt-in developer preview only; default test output remains unchanged.
+                providers.gradleProperty("vaUiPreviewSize").orNull?.let { size -> it.systemProperty("va.ui.preview.size", size) }
+                providers.gradleProperty("vaUiPreviewOut").orNull?.let { out -> it.systemProperty("va.ui.preview.out", out) }
             }
         }
     }
