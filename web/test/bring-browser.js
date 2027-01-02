@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
 import { song, takes, seed } from './demosong.js';
-import { openFirst, FIRST, MINE } from './songs.js';
+import { openFirst, line, FIRST, MINE } from './songs.js';
 
 const [old, fresh] = await Promise.all([start({ port: 18781 }), start({ port: 18782 })]);
 try {
@@ -118,11 +118,12 @@ async function run(kind) {
     assert.deepEqual(await page.evaluate(async () => (await (await import('/js/studio/shelf.js')).mixes()).map(m => m.lyrics)), ['Here we are', 'Here we are']);
     await page.waitForTimeout(2000);
     if (kind === 'firefox') {
+      await line(page, false); await page.waitForTimeout(300);
       await page.mouse.click(...MINE);
       await page.waitForTimeout(900);
       await page.mouse.click(...FIRST);
       await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.controls.state() === 'song');
-      await page.waitForTimeout(2500);
+      await line(page, true); await page.waitForTimeout(2500);
       await page.mouse.click(261, 805);
       await page.waitForTimeout(500);
     } else {

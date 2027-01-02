@@ -9,7 +9,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
-import { MORE, SHARE, mine } from './songs.js';
+import { MORE, SHARE, line, mine } from './songs.js';
 import { seed, song, takes } from './demosong.js';
 
 const [out, kind = 'webkit', fromApp = path.join(import.meta.dirname, 'from-the-app.deivox')] = process.argv.slice(2);
@@ -35,7 +35,7 @@ async function phone(name, songs) {
     // Places in the app's own pictures, 400 points across.
     tap: async (x, y, wait = 800) => { await page.touchscreen.tap(x * 1.03, y * 1.03); await page.waitForTimeout(wait); },
     /** The first song's row opened, and Share in it. */
-    share: async (n) => { await mine(page); await page.touchscreen.tap(...MORE); await page.waitForTimeout(800); await it.shot(n); await page.touchscreen.tap(...SHARE); await page.waitForTimeout(1500); },
+    share: async (n) => { await mine(page); await page.touchscreen.tap(...MORE); await page.waitForTimeout(800); await it.shot(n); await page.touchscreen.tap(...SHARE); await line(page, true); await page.waitForTimeout(1500); },
     /** Where the one violet button at least this wide is, from [top] down: the list's chosen filter is violet as well. */
     button: async (wide = 240, top = 0) => {
       const png = (await page.screenshot()).toString('base64');
