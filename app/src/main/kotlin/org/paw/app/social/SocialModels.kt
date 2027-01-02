@@ -23,6 +23,10 @@ data class Person(
     val respect: Int = 0,
     /** Has a membership now, and the ring that goes with it. */
     val member: Boolean = false,
+    /** What they wear around their picture. Null while titles are off, and from a server from before them. */
+    val title: Title? = null,
+    /** "admin" or "mod": who runs the place. Kept apart from what anybody can earn. */
+    val staff: String? = null,
 ) {
     val label: String get() = displayName.ifBlank { handle }
 
@@ -32,6 +36,7 @@ data class Person(
                 it.optString("handle"), it.optString("displayName"), it.str("avatar"), it.optBoolean("verified"), it.optBoolean("rookie"),
                 it.optString("id"), it.optBoolean("online"), if (it.has("youFollow")) it.optBoolean("youFollow") else null,
                 it.optInt("followers"), it.optInt("crowns"), it.optInt("judged"), it.optInt("respect"), it.optBoolean("member") || it.optBoolean("premium"),
+                Title.from(it.optJSONObject("title")), it.str("staff"),
             )
         }
     }
@@ -106,6 +111,10 @@ data class Profile(
     val plain: Boolean = false,
     /** From before birthdays were asked, and now younger people can be here: ask once whether this is a grown-up. */
     val askAdult: Boolean = false,
+    /** Up to three titles, in words. */
+    val tags: List<Title> = emptyList(),
+    /** Only on your own: whether there are titles here at all. */
+    val titlesOn: Boolean = false,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -156,6 +165,8 @@ data class Profile(
                 young = o.optJSONObject("young")?.let(YoungAccess::from),
                 plain = o.optBoolean("plain") || o.optJSONObject("young") != null,
                 askAdult = o.optBoolean("askAdult"),
+                tags = o.optJSONArray("tags")?.let { a -> (0 until a.length()).mapNotNull { Title.from(a.optJSONObject(it)) } } ?: emptyList(),
+                titlesOn = o.optBoolean("titlesOn"),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),

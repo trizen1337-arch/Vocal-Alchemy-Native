@@ -8,10 +8,10 @@ import { start } from './serve.js';
 
 const [kind = 'webkit', only = ''] = process.argv.slice(2);
 const browser = await playwright[kind].launch(kind === 'chromium' ? { executablePath: process.env.BROWSER_AT, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {});
-const town = await start();
+const town = await start(), here = town;
 const call = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
-async function person(as, at = '/', grown = true) {
+async function person(as, at = '/', grown = true, town = here) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), errors = [];
   if (grown) await ctx.addInitScript(() => { try { localStorage.setItem('dvx.grown', 'true'); } catch { /* not a page */ } });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -400,6 +400,19 @@ const FLOWS = {
     await p.page.getByRole('button', { name: 'Change it' }).waitFor(); await p.field('Say something').fill('Friday'); await p.press('Post it'); await p.page.waitForURL(/track/); await p.see('Friday').waitFor();
     await p.page.goto(`${town.url}/crew-new`); await p.field('Name').fill('Web Heads'); await p.press('Start it'); await p.page.waitForURL(/crew\/web-heads/); await p.see('Crew chat').waitFor();
     await p.done();
+  },
+  async 'titles: told once, worn in an order of their own, seen by others, taken off again, and given by an admin'() {
+    const town = await start({ args: ['--titles'] }), ask = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
+    try {
+      const p = await person('nova_slate', '/discover', true, town);
+      await p.see('titles are yours').waitFor(); await p.press('Pick what you wear'); await p.page.waitForURL(/\/titles/);
+      const tile = (t) => p.page.getByRole('button', { name: t }).locator('visible=true').first(), worn = async (want) => { let w; for (let i = 0; i < 50; i++) { w = (await ask('nova_slate', 'GET', '/v1/me/titles')).worn; if (String(w) === String(want)) return; await p.page.waitForTimeout(100); } assert.deepEqual(w, want); };
+      await tile('First W').click(); await worn(['first_w']); await tile('Locked In').click(); await worn(['first_w', 'locked_in']);
+      assert.equal((await ask('kaylo', 'GET', '/v1/users/nova_slate')).user.title.name, 'First W');
+      await p.page.reload(); await p.see('Yours').waitFor(); assert.equal(await p.see('titles are yours').count(), 0, 'told once'); await p.press('Wear none'); await worn([]); await p.done();
+      const a = await person('sots', '/u/oldtown_jay', true, town); await a.press('Team tools'); await a.page.getByText('Give a title').click(); await a.page.getByText('Ambassador', { exact: true }).click(); await a.press('Give it'); await a.see('has it now').waitFor();
+      assert.ok((await ask('oldtown_jay', 'GET', '/v1/me/titles')).have.some((t) => t.id === 'ambassador')); await a.done();
+    } finally { town.stop(); }
   },
 };
 let bad = 0;

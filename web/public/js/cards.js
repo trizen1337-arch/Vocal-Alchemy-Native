@@ -4,7 +4,7 @@ import { html, useState, useEffect, useRef } from './vendor/preact.js';
 import { moveWith } from './beat.js';
 import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, kindName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
 import { player, playVerse } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Face, Faces, Emblem, Name, Tag, FameTag, Cover, colorsOf, PlayDisc, Words, MoreMenu, Bar } from './look.js';
+import { cx, Standing, Icon, IconButton, Push, TextAction, Face, Faces, Emblem, Name, Tag, FameTag, Cover, colorsOf, PlayDisc, Words, MoreMenu, Bar } from './look.js';
 import { PlayRing, Scrubber, Answer, useReactions } from './pulse.js';
 import { trackMenu, share, shareInChat, addToPlaylist, pushToHot, peopleOf } from './actions.js';
 
@@ -27,7 +27,7 @@ export function SongCard({ track, from, whole }) {
     <span class="tone" aria-hidden="true">${t.cover ? html`<img src=${t.cover} alt="" loading="lazy" decoding="async"/>` : html`<i style=${`background:linear-gradient(135deg,${colorsOf(t.id).map((c) => `#${c}`).join(',')})`}/>`}</span>
     <${Band} color=${photo ? PHOTO : many ? FEAT : null} name=${photo ? 'Photo' : many ? 'Collab' : null}>
       <button type="button" class="who" onClick=${who}>${many ? html`<${Faces} people=${peopleOn(t)} size=${42}/>` : html`<${Face} person=${t.artist} size=${44}/>`}
-        <span class="grow">${many ? html`<span class="title cut">${[...peopleOn(t).map(label), ...(t.guests || [])].join(' · ')}</span>` : html`<${Name} person=${t.artist}/><span class="tiny" style=${t.artist.rookie ? 'color:var(--green)' : ''}>${t.artist.rookie ? 'New here' : `@${t.artist.handle}`}</span>`}</span></button>
+        <span class="grow">${many ? html`<span class="title cut">${[...peopleOn(t).map(label), ...(t.guests || [])].join(' · ')}</span>` : html`<${Name} person=${t.artist}/><${Standing} person=${t.artist}/>`}</span></button>
       ${t.slot === 'boost' ? html`<${Tag} text="Boosted" color="var(--warn)" icon="Rocket"/>` : t.slot === 'push' ? html`<${Tag} text="Pushed" color=${PHOTO} icon="Fire"/>` : t.slot === 'crew' ? html`<${Tag} text="Crew push" color="var(--accent)" icon="Group"/>` : null}
     <//>
     ${photo ? html`<button type="button" class="photo" onClick=${openIt} aria-label="Open the photo"><img src=${t.cover} alt=${t.description || 'Photo'} loading="lazy"/></button>` : html`<${SongArt} t=${t} from=${from || [t]}/>`}

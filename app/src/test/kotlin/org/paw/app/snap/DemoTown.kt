@@ -21,6 +21,9 @@ object DemoTown : Town()
 /** The same on its first day: the owner's account from before the update, and nothing else. */
 object FirstDay : Town("--first-day")
 
+/** With titles on, and some given out. */
+object TitledTown : Town("--titles")
+
 /** With the safety desk and the quiet pages switched on, which they are nowhere else. */
 object QuietTown : Town("--quiet")
 
@@ -62,6 +65,10 @@ open class Town(private vararg val how: String) {
             routes.forEach(s::open)
         }
     }
+
+    /** What the server itself says to [handle]. */
+    fun get(path: String, handle: String): String =
+        (URL(url + path).openConnection() as HttpURLConnection).run { setRequestProperty("Authorization", "Bearer ${token(handle)}"); inputStream.bufferedReader().readText() }
 
     /** The last requests and how they were answered. */
     fun log(): String = URL("$url/demo/log").readText()

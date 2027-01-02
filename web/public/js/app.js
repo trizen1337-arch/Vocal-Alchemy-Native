@@ -37,6 +37,7 @@ import { ListenedPage, StylesPage, StylePage } from './listened.js';
 import { StationPage, PlayingPage, ExplorePage, WordPage, LikedPage, HistoryPage, ListeningPage, BeatsLikePage, listenKeys } from './listen.js';
 import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
+import { TitlesPage, congratulate } from './titles.js';
 import { QuietPagesPage, QuietPagePage, QuietSongPage, QuietPeoplePage } from './quiet.js';
 import { SafetyDeskPage, SafetyCasePage } from './desk.js';
 import { ShelfPage, ParentPage, YoungPeoplePage, YoungChat, YoungSongs, YoungMe, YoungPostPage } from './young.js';
@@ -53,7 +54,7 @@ const ROUTES = [
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
   ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypher], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
-  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/lessons', LessonsPage, true], ['/lessons/:id', LessonPage, true], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/titles', TitlesPage], ['/lessons', LessonsPage, true], ['/lessons/:id', LessonPage, true], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
   ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/shelf', ShelfPage, true], ['/parent', ParentPage, true], ['/young-people', YoungPeoplePage], ['/young-post', YoungPostPage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
@@ -217,6 +218,7 @@ document.addEventListener('click', (e) => {
 
 session.start();
 session.onPulse = () => { listens.send(); sendProblems(); };
+session.onTitles = congratulate;
 session.onBack = () => uploads.resume();
 document.addEventListener('keydown', listenKeys);
 render(html`<${App}/>`, document.getElementById('app'));

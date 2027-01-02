@@ -25,6 +25,7 @@ export function noticeLine(n) {
     mention: `${by} mentioned you${said}`, feat: `${by} put you on ${song}`, feat_ask: `${by} says you're on ${song}. Say yes, and it's on your page`, feat_yes: `${by} is on ${song} now`, follow: `${by} follows you now`, judged: more > 0 ? `${more + 1} judges heard ${song}${said}` : `A judge heard ${song}${said}`,
     helpful: `${by} found your words on ${song} helpful. That's a credit for you`, milestone: `${song} passed *${n1} plays*`, featured: `${song} is *featured* now`, verified: "You're *verified*. The tick is on your name",
     signed_in: `Someone signed in on *${body}*. If that wasn't you, change your password`, friend_joined: `${by} joined with your invite`, friend_posted: `${by} posted a first song. You get ${body} credits for bringing them`,
+    title: `You have a new title: *${plain}*`,
     mix: '*Your week* has new songs. They stay until Monday',
     beat_used: `${by} made ${song} on your beat *${body}*`, beat_saved: `${by} saved your beat *${body}*`, beatday_won: `${song} came *${place(body)}* on the beat of the day`, chart_won: `${song} finished the week in *${place(body)} place*`,
     clash_won: `*${body.trim() || 'Your crew'}* won the crew clash`, contest_won: `You came *${place(first)}* in *${rest.join('|')}*`, called_out: `${by} calls you out${body.trim() ? `: *${plain}*` : ''}`,
@@ -53,6 +54,7 @@ export function noticeTarget(n) {
   if (k.startsWith('cypher_')) return k === 'cypher_posted' ? `track:${n.trackId}` : n.ref ? `cypher:${n.ref}` : '';
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
   if (k === 'mix') return 'station:week';
+  if (k === 'title') return 'titles';
   if (k === 'sentup') return `track:${n.trackId}`;
   if (k === 'gifted' || k === 'gift_sent') return `user:${n.who?.handle}`;
   if (k.startsWith('teamreview')) return k === 'teamreview_new' || k === 'teamreview_helped' ? 'teamreviews' : `getfeedback:${n.trackId}`;
@@ -74,6 +76,7 @@ function glyphOf(k) {
   if (k === 'sentup') return ['Rocket', FIRE];
   if (k.startsWith('teamreview')) return ['Shield', '#E9BB68'];
   if (k.startsWith('gift')) return ['Star', '#E9BB68'];
+  if (k === 'title') return ['Award', '#E9BB68'];
   if (k === 'mix') return ['Headphones', '#A694FA'];
   if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A694FA'];
   return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#E9BB68'], radio: ['Radio', '#E9BB68'], shelf: ['List', '#E9BB68'], session: ['Gem', '#E9BB68'], barvis: ['Ear', '#A694FA'], barvis_back: ['Ear', '#A694FA'], gift: ['Star', '#E9BB68'], bought: ['Star', '#E9BB68'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#E9BB68'], team: ['Shield', '#E9BB68'], role: ['Shield', '#E9BB68'], role_music: ['Award', '#E9BB68'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#9AA3BF'];
@@ -82,7 +85,7 @@ const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Toda
 export function ActivityPage() {
   useSession(); useStore(player);
   const [tab, setTab] = useState(0);
-  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1&cypher=1&shared=1&feedback=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
+  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1&cypher=1&shared=1&feedback=1&titles=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
   const asked = useLoad('invites', async () => { const [b, c, o, y] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs'), api.get('/v1/shared?tab=mine'), api.get('/v1/cyphers?tab=mine')]), tags = (await api.get('/v1/tags').catch(() => ({ asks: [] }))).asks.map((x) => x.track); return { tags, battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn), shared: o.songs.filter((x) => x.you === 'asked'), cyphers: y.cyphers.filter((x) => x.you === 'asked') }; });
   // Looking at it is reading it.
   useEffect(() => { if (pages.items) { session.quietly(() => api.post('/v1/activity/seen')); session.unreadActivity = 0; session.emit(); } }, [pages.items?.[0]?.id, !!pages.items]);

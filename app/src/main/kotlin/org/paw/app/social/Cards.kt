@@ -147,7 +147,7 @@ fun SongCard(track: Track, session: SocialSession, from: List<Track> = listOf(tr
             Column(Modifier.weight(1f).clickable { if (!t.together) session.open(Route.ProfilePage(t.artist.handle)) else session.peopleOf(t) }) {
                 if (!t.together) Name(t.artist)
                 else Text(t.names(" · "), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!t.together) Text(if (t.artist.rookie) "New here" else "@${t.artist.handle}", style = Type.tiny.copy(color = if (t.artist.rookie) Colors.green else Colors.dim))
+                if (!t.together) Standing(t.artist)
             }
             when (t.slot) {
                 "boost" -> Tag("Boosted", Colors.warn, Glyph.Rocket)

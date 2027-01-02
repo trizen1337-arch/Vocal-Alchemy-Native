@@ -9,7 +9,7 @@ import { start } from './serve.js';
 
 const [out, kind = 'webkit', only = '', wide = ''] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
-const town = await start(), first = await start({ args: ['--first-day'] });
+const town = await start(), first = await start({ args: ['--first-day'] }), titled = await start({ args: ['--titles'] });
 const browser = await playwright[kind].launch();
 const PHONE = { viewport: { width: 412, height: 924 }, deviceScaleFactor: 2, isMobile: kind === 'chromium' || undefined, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' };
 const DESK = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
@@ -84,11 +84,14 @@ const LAST = [
   ['social-battle-voted', `/battle/${town.live}`, 'Hear both verses', async (p) => { for (const side of ['by', 'to']) { await call('sots', 'POST', `/v1/battles/${town.live}/heard`, { side, ms: 0 }); await later(60_000); await call('sots', 'POST', `/v1/battles/${town.live}/heard`, { side, ms: 60_000 }); } await p.reload(); await p.getByText('Who took it?').first().waitFor(); await call('sots', 'POST', `/v1/battles/${town.live}/vote`, { side: 'by' }); await p.reload(); await p.getByText('%').first().waitFor(); }],
   ['social-judge-done', '/judge', 'judged today', async (p) => { await btn('Go')(p); await p.getByText('Impression').waitFor(); for (const [k, n] of [['Bars', 9], ['Delivery', 7], ['Impression', 8]]) { const m = p.getByRole('slider', { name: k }), b = await m.boundingBox(); await p.mouse.click(b.x + 14 + ((b.width - 28) * (n - 1)) / 9, b.y + b.height / 2); } const { assignment: a } = await call('rookiemarz', 'POST', '/v1/judge/next'); await later(200_000); await call('rookiemarz', 'POST', `/v1/judge/${a.id}/ping`, { positionMs: a.needMs + 1000 }); await p.getByPlaceholder('What works, and what would make it better?').fill('The hook comes in late, bring it up to the first 20 seconds'); await p.getByText('Rate it', { exact: true }).click(); await p.getByText("You've earned").waitFor(); }, { as: 'rookiemarz' }],
   ['social-recovery', '/account', 'Join Deivox', async (p) => { await p.getByRole('button', { name: 'Create a username-based account' }).click(); const { code } = await call('sots', 'POST', '/v1/invites', {}); for (const [k, v] of [['Handle', 'fresh_face'], ['Artist name', 'Fresh Face'], ['Password', 'three words here'], ['Confirm password', 'three words here'], ['Invite code', code]]) await p.getByLabel(k, { exact: true }).fill(v); await p.getByLabel('Date of birth', { exact: true }).fill('1990-01-01'); await p.getByRole('button', { name: 'Join', exact: true }).click(); await p.getByText('Write this down').waitFor(); }, { as: 'nobody' }],
+  ...[['social-titles', '/titles', 'Yours'], ['social-titles-2', '/titles', 'Yours', to('Hidden')], ['social-titles-feed', '/', 'Judge now', to('Vocal of the Week')], ['social-titles-page', '/u/kaylo', 'Stepped Up'], ['social-titles-week', '/u/minaray', 'Vocal of the Week'], ['social-titles-year', '/u/sots', 'Song of the Year 2026'],
+    ['social-titles-give', '/u/kaylo', 'Stepped Up', async (p) => { await btn('Team tools')(p); await tap('Give a title')(p); await p.getByText('Ambassador', { exact: true }).waitFor(); }]].map(([n, at, shows, then, o]) => [n, at, shows, then, { titled: true, ...o }]),
+  ['social-titles-new', '/discover', 'Pick what you wear', null, { titled: true, as: 'nova_slate' }],
   ['first-code', '/password', 'Once more', async (p) => { for (const f of await p.locator('input').all()) await f.fill('three words here'); await p.getByText('Set it', { exact: true }).click(); await p.getByText('Write this down').waitFor(); }, { first: true }],
 ];
 let bad = 0;
-async function one([name, at, shows, then, { as = 'sots', first: day, mixes: fill } = {}]) {
-  const s = day ? first : town, ctx = await browser.newContext(wide ? DESK : PHONE), page = await ctx.newPage(), said = [];
+async function one([name, at, shows, then, { as = 'sots', first: day, titled: worn, mixes: fill } = {}]) {
+  const s = day ? first : worn ? titled : town, ctx = await browser.newContext(wide ? DESK : PHONE), page = await ctx.newPage(), said = [];
   // An offer the app has no reason to make; it has a picture of its own.
   await ctx.addInitScript(() => { try { localStorage.setItem('dvx.grown', 'true'); } catch { /* not a page */ } });
   if (name !== 'web-install') await ctx.addInitScript(() => { try { localStorage.setItem('dvx.flag.install', 'true'); } catch { /* not a page */ } });
@@ -114,5 +117,5 @@ const list = SHOTS.filter((s) => s[0].includes(only)), lanes = 4;
 await Promise.all(Array.from({ length: lanes }, async () => { while (list.length) await one(list.shift()); }));
 for (const s of LAST) if (s[0].includes(only)) await one(s);
 console.log(`LOOK done in ${kind}: ${bad} with something to say`);
-await browser.close(); town.stop(); first.stop();
+await browser.close(); town.stop(); first.stop(); titled.stop();
 process.exit(0);

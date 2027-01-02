@@ -884,8 +884,22 @@ div.under:has(> .comment) { height: auto; }
 .face.yearly > .online { top: 58%; right: -19%; }
 .facewrap:has(.titled) { margin: 0 14px 14px 10px; }
 .facewrap:has(.yearly) { margin: 0 18px 18px 14px; }
+.standing { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.wearing { display: flex; align-items: center; gap: 30px; padding: 34px 20px 24px 46px; }
+.wornlist { flex: 1; min-width: 0; }
+.titlegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 0 16px; }
+.titletile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 10px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+.titletile.on { border-color: var(--t); background: color-mix(in srgb, var(--t) 12%, var(--panel)); }
+.tbadge { position: relative; margin-bottom: 4px; }
+.tbadge i { position: absolute; right: -9px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--ink); font: 700 12px/20px Onest, sans-serif; text-align: center; }
+.titleleft { cursor: default; } .titleleft .bar { margin-top: 7px; } .titleleft .dimmed { opacity: .55; flex: none; }
+.congrats { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 52px 24px 24px; overflow: hidden; }
+.congrats h2 { margin-top: 34px; font-size: 24px; line-height: 30px; } .congrats > .col { align-self: stretch; margin-top: 10px; }
+.congratslist { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.titlerays { position: absolute; left: 50%; top: 118px; width: 420px; height: 420px; margin: -210px; border-radius: 50%; background: radial-gradient(circle closest-side, color-mix(in srgb, var(--t) 34%, transparent), transparent 78%); animation: shine .9s ease-out both; }
+@keyframes shine { from { transform: scale(.3); opacity: 0; } }
 .titletags { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 3px; }
-.titletag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--t) 13%, #101626); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 42%, transparent); color: var(--t); font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }
+.titletag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--t) 13%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 42%, transparent); color: var(--t); font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }
 .glint { animation: title-glint 9s cubic-bezier(.4, 0, .3, 1) infinite; }
 @keyframes title-glint { 0%, 34% { transform: rotate(-150deg); opacity: 0; } 42% { opacity: 1; } 88% { opacity: 1; } 100% { transform: rotate(150deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .glint { animation: none; opacity: 0; } }

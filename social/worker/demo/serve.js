@@ -23,6 +23,23 @@ async function quiet(who) {
 }
 // From the start with --quiet, for the app's tests, and with everyone's password typed just now.
 if (process.argv.includes('--quiet')) { await quiet('sots'); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead + 3600_000); }
+// Titles on, with some given out, for the pictures and the tests: --titles. Nova Slate hasn't seen hers yet.
+if (process.argv.includes('--titles')) {
+  const { env } = t.w, at = Date.now() + ahead, put = env.DB.db.prepare(`INSERT INTO user_titles (user_id, title_id, ref, earned_at, seen_at) SELECT id, ?, ?, ?, ? FROM users WHERE handle = ?`);
+  env.TITLES = '1';
+  const all = {
+    sots: ['song_year:2026', 'buzzing', 'founder', 'fresh_press'], kaylo: ['heavy_hitter', 'first_w', 'stepped_up', 'founder'], minaray: ['vocal_week:2026-W52', 'locked_in'], beatdoctor: ['beat_smith'], quietstorm: ['all_ears'],
+    big_lenox: ['beta_champ', 'deep_catalog'], rookiemarz: ['ambassador'], oldtown_jay: ['nominee:2026'], versace_v: ['cypher_spitter'],
+  };
+  for (const [who, list] of Object.entries(all)) {
+    for (const k of list) { const [id, ref = ''] = k.split(':'); put.run(id, ref, at - 864e5, at - 8e7, who); }
+    env.DB.db.prepare(`UPDATE users SET worn = ? WHERE handle = ?`).run([...new Set(list.map((k) => (/W\d/.test(k) ? k.split(':')[0] : k)))].slice(0, 3).join(','), who);
+  }
+  // What their songs and battles earned them comes on top, and they know of it.
+  for (const who of Object.keys(all)) await handle(new Request('http://x/v1/me/titles', { headers: { authorization: `Bearer ${t.people[who].token}` } }), env, { waitUntil() {} });
+  env.DB.db.prepare(`UPDATE user_titles SET seen_at = ?`).run(at);
+  put.run('locked_in', '', at - 6e4, null, 'nova_slate'); put.run('first_w', '', at - 6e4, null, 'nova_slate');
+}
 const mailed = []; // what would have gone to a parent
 const lately = []; // the last requests, for a test that wants to know what it asked
 const server = createServer(async (req, res) => {

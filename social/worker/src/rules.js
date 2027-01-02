@@ -49,6 +49,13 @@ export const RULES = {
   tagAgainDays: 30,                   // before somebody who said no can be asked onto the same song again
   commentsPerMinute: 12,
   rookieDays: 30,
+  // Titles (titling.js)
+  titles: {
+    wornMost: 3,
+    judges: 3,                        // who have to have marked a song before its marks count for one
+    stayedDays: 14,                   // somebody you brought was still here after this long
+    everyHours: 20, atOnce: 12,       // the daily pass, a few people at a time
+  },
   playMilestones: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
 
   // Sign-in

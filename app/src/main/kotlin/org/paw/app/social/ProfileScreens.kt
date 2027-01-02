@@ -167,15 +167,19 @@ private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() ->
             Spacer(Modifier.height(74.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
                 // A member's wave stands out around the picture, and needs the room.
-                Box(if (p.person.member) Modifier.padding(start = 4.dp, end = 8.dp, bottom = 6.dp) else Modifier) {
+                // So does a title.
+                Box(if (p.person.title?.yearly == true) Modifier.padding(start = 14.dp, end = 18.dp, bottom = 18.dp) else if (p.person.title != null) Modifier.padding(start = 10.dp, end = 14.dp, bottom = 14.dp) else if (p.person.member) Modifier.padding(start = 4.dp, end = 8.dp, bottom = 6.dp) else Modifier) {
                     Face(if (mine) p.person.copy(online = false) else p.person, 100.dp, ring = Colors.accent, onClick = if (mine) ({ session.open(Route.EditProfile) }) else null)
-                    if (p.crew != null) Emblem(p.crew.picture, p.crew.name, 34.dp, Modifier.align(Alignment.TopEnd).clip(CircleShape).clickable { session.open(Route.CrewPage(p.crew.slug)) })
+                    if (p.crew != null && p.person.title == null) Emblem(p.crew.picture, p.crew.name, 34.dp, Modifier.align(Alignment.TopEnd).clip(CircleShape).clickable { session.open(Route.CrewPage(p.crew.slug)) })
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (p.city.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Place, Colors.text, 13.dp); Text(" ${p.city}", style = Type.small.copy(color = Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     Name(p.person, style = Type.h1)
+                    if (p.person.staff != null) Standing(p.person)
+                    TitleTags(p.tags)
                     if (p.crew != null) Row(Modifier.clickable { session.open(Route.CrewPage(p.crew.slug)) }, verticalAlignment = Alignment.CenterVertically) {
+                        if (p.person.title != null) { Emblem(p.crew.picture, p.crew.name, 22.dp); Spacer(Modifier.width(6.dp)) }
                         Text(p.crew.name, style = Type.small.copy(color = Colors.warn, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (p.crew.hiring) { Spacer(Modifier.width(7.dp)); Tag("Hiring", Color(0xFFBE93FF), Glyph.Group) }
                     } else if (p.person.rookie) Text("New here", style = Type.small.copy(color = Colors.green))
