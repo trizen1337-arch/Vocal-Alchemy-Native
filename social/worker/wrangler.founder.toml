@@ -1,6 +1,6 @@
 # The owner's acceptance server for Beta 8, and nothing else (docs/beta8-release/FOUNDER-BUILD-HANDOFF.md).
 # Use it by name: --config wrangler.founder.toml. Its own Worker, database and buckets; never a secret, an account or
-# a file of the live app or of the other test server. NOT PUT UP until the owner says yes.
+# a file of the live app or of the other test server. Up since January 1, 2027.
 name = "deivox-social-founder"
 main = "src/index.js"
 workers_dev = true
@@ -36,7 +36,7 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "deivox-social-founder"
-database_id = "00000000-0000-0000-0000-000000000000" # given by Cloudflare when it is made
+database_id = "390fcde6-f9fe-4d3f-af4f-6b1eccf575df"
 migrations_dir = "migrations"
 
 # No [ai]: Barvis's ear and song feedback need Cloudflare's models, whose free daily allowance the live app shares.

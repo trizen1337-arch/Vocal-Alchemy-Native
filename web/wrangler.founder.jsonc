@@ -1,5 +1,5 @@
 // The owner's acceptance website for Beta 8 (docs/beta8-release/FOUNDER-BUILD-HANDOFF.md). Use it by name:
-// --config wrangler.founder.jsonc. No route: deivox.win must never be attached by it. NOT PUT UP until the owner says yes.
+// --config wrangler.founder.jsonc. No route: deivox.win must never be attached by it. Up since January 1, 2027.
 {
   "name": "deivox-founder",
   "main": "src/hosted.js",
